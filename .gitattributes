@@ -1,0 +1,4 @@
+* text=auto eol=lf
+*.sh text eol=lf
+pnpm-lock.yaml linguist-generated=true -diff
+packages/proof/test/bytecode.ts linguist-generated=true

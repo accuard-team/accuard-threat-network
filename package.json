@@ -1,0 +1,24 @@
+{
+  "name": "drawlet-threat-network",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.23.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "tn": "node packages/cli/src/main.ts",
+    "contracts:build": "cd contracts && forge build && cd .. && node scripts/export-bytecode.ts"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "eslint": "10.17.0",
+    "prettier": "3.10.3",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0"
+  }
+}

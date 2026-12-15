@@ -1,0 +1,5 @@
+packages:
+  - packages/*
+
+# Supply-chain hardening: do not install a package version published less than a day ago.
+minimumReleaseAge: 1440

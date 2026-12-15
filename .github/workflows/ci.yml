@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Read-only token: this workflow never writes to the repository.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # Every action is pinned to a full commit SHA (tag in the comment), so a moved tag cannot
+      # change what runs here. Dependabot proposes updates.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: v1.8.3
+
+      # The tests look for anvil via ANVIL_PATH or ~/.foundry/bin, not PATH. REQUIRE_ANVIL makes
+      # a missing anvil fail the run instead of skipping the proof tests.
+      - name: Point the tests at anvil
+        run: |
+          echo "ANVIL_PATH=$(command -v anvil)" >> "$GITHUB_ENV"
+          echo "REQUIRE_ANVIL=1" >> "$GITHUB_ENV"
+
+      # The proof tests deploy committed bytecode; it must match the Solidity source.
+      - name: Contracts match their committed bytecode
+        run: |
+          pnpm contracts:build
+          git diff --exit-code packages/proof/test/bytecode.ts
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Format
+        run: pnpm exec prettier --check .
+
+      - name: Test
+        run: pnpm test
+
+      # Node does not count a skipped suite in its "skipped" total, so check for the skip reason
+      # as well as the counts.
+      - name: Anvil-dependent tests must run, not skip
+        run: |
+          for pkg in proof registry cli; do
+            out="$(pnpm --filter "@drawlet-tn/$pkg" test 2>&1)"
+            echo "$out" | tail -8
+            if echo "$out" | grep -q 'anvil not found'; then echo "$pkg: anvil tests skipped"; exit 1; fi
+            echo "$out" | grep -qE '^ℹ skipped 0$'
+            echo "$out" | grep -qE '^ℹ fail 0$'
+            echo "$out" | grep -qE '^ℹ pass [1-9]'
+          done

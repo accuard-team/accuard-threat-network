@@ -1,0 +1,11 @@
+node_modules/
+dist/
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.*
+keys/
+contracts/cache/
+contracts/out/
+.DS_Store
