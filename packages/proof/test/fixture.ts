@@ -118,7 +118,7 @@ export async function proofFor(
 ): Promise<Proof> {
   return {
     chainId: CHAIN_ID,
-    forkBlockNumber: (await world.client.getBlockNumber()).toString(),
+    forkBlockNumber: (await world.client.getBlockNumber({ cacheTime: 0 })).toString(),
     from: VICTIM,
     to: world.vault,
     value: '0',

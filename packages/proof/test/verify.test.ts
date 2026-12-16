@@ -50,11 +50,11 @@ describe(
         calldata: claimReward,
         expectedLoss: [{ token: world.token, amount: '1' }],
       });
-      const block = await world.client.getBlockNumber();
+      const block = await world.client.getBlockNumber({ cacheTime: 0 });
       const verifier = new LocalProofVerifier({ rpcUrl: world.anvil.url });
       assert.equal((await verifier.verify(proof)).status, 'reproduced');
       assert.equal((await verifier.verify(proof)).status, 'reproduced');
-      assert.equal(await world.client.getBlockNumber(), block);
+      assert.equal(await world.client.getBlockNumber({ cacheTime: 0 }), block);
     });
 
     test('an honest call does not reproduce a claimed loss', async () => {
