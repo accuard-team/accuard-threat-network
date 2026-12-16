@@ -96,9 +96,9 @@ export const badAddressSubject = z.strictObject({
   evidence: shortText(2000),
 });
 export const injectionPayloadSubject = z.strictObject({
-  /** SHA-256 of the canonical words of the decoded text (Drawlet scanner `exactHash`). */
+  /** SHA-256 of the canonical words of the decoded text (Accuard scanner `exactHash`). */
   exactHash: sha256HexSchema,
-  /** 64-bit SimHash of the decoded text (Drawlet scanner `fuzzyHash`). */
+  /** 64-bit SimHash of the decoded text (Accuard scanner `fuzzyHash`). */
   fuzzyHash: simHashSchema,
   /** Number of canonical words hashed. Short texts give unstable SimHashes. */
   words: z.number().int().nonnegative().max(1_000_000),

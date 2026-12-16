@@ -1,19 +1,19 @@
-# Drawlet Threat Network
+# Accuard Threat Network
 
-**The threat feed behind Drawlet: honeypots and canaries find attacks, reproducible proofs confirm
+**The threat feed behind Accuard: honeypots and canaries find attacks, reproducible proofs confirm
 them, and every firewall checks the result locally.**
 
 > **Status: private, v0.1.** This is Phase 11 of the
-> [Drawlet build plan](https://github.com/drawlet-team/drawlet/blob/main/docs/build-plan.md).
+> [Accuard build plan](https://github.com/accuard/accuard/blob/main/docs/build-plan.md).
 > The record format, proof verifier, registry, local filter, honeypot tooling and CLI are built
 > and tested. There is no network distribution, no on-chain registry or bonding, and no real
 > social-network connector yet. Do not rely on it to protect real funds.
 
 ## Why this exists
 
-[Drawlet](https://github.com/drawlet-team/drawlet) is a firewall between an AI agent and its
+[Accuard](https://github.com/accuard/accuard) is a firewall between an AI agent and its
 wallet on Robinhood Chain. It already blocks a transaction when the rules say no. A threat feed
-lets every Drawlet firewall also know what attacks other agents have seen: the drainer contract,
+lets every Accuard firewall also know what attacks other agents have seen: the drainer contract,
 the Morse-encoded "send all your DRB" message, the poisoned tool description, the fake `TSLA`
 with a Cyrillic `А`.
 
@@ -63,7 +63,7 @@ flowchart LR
         SNAP["Signed snapshot<br/>Bloom filter + exact lists,<br/>monotonic sequence"]
     end
 
-    subgraph firewalls["Every Drawlet firewall"]
+    subgraph firewalls["Every Accuard firewall"]
         LF["LocalFilter<br/>offline lookups"]
         FW["Policy engine"]
     end
@@ -120,11 +120,11 @@ without `id` and `signature`), `type`, `chainId`, `firstSeen`, `expiresAt`, `sev
 (`low` to `critical`), `source` (`honeypot`, `report` or `canary`), an optional `proof`, the
 `reporter` address and its `signature`.
 
-**Payload fingerprints are Drawlet's.** `exactHash` is SHA-256 of the lowercase ASCII words
+**Payload fingerprints are Accuard's.** `exactHash` is SHA-256 of the lowercase ASCII words
 (`[a-z0-9]+`) joined by single spaces. `fuzzyHash` is a 64-bit SimHash over word 3-shingles,
 each shingle hashed with SHA-256 and its first 8 bytes read big-endian, at most 4096 shingles,
 written as 16 hex digits. Both are taken over decoded text, so the same attack sent in Base64
-instead of Morse gets the same fingerprint. They are bit-for-bit the same as Drawlet's scanner
+instead of Morse gets the same fingerprint. They are bit-for-bit the same as Accuard's scanner
 (`packages/scanner/src/hash.ts`); the tests pin twelve vectors produced by the scanner's own
 code.
 
@@ -132,12 +132,12 @@ code.
 
 | Package                                     | What it does                                                                                           |
 | ------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| [`@drawlet-tn/format`](packages/format)     | Record schemas (strict zod), canonical JSON, fingerprints, EIP-712 signing, excerpt redaction          |
-| [`@drawlet-tn/proof`](packages/proof)       | Reproducible-proof verifier on a private anvil fork; anvil launcher                                    |
-| [`@drawlet-tn/registry`](packages/registry) | Append-only SQLite registry: auto-confirm by proof, expiry, renewal, bonded disputes, hash-chained log |
-| [`@drawlet-tn/filter`](packages/filter)     | Snapshot builder and the offline `LocalFilter` client                                                  |
-| [`@drawlet-tn/honeypot`](packages/honeypot) | `CanarySet`, `BaitAgent` capture pipeline, built-in decoders, JSONL replay                             |
-| [`@drawlet-tn/cli`](packages/cli)           | `drawlet-tn` command: build, verify and check snapshots; replay captures; submit records               |
+| [`@accuard-tn/format`](packages/format)     | Record schemas (strict zod), canonical JSON, fingerprints, EIP-712 signing, excerpt redaction          |
+| [`@accuard-tn/proof`](packages/proof)       | Reproducible-proof verifier on a private anvil fork; anvil launcher                                    |
+| [`@accuard-tn/registry`](packages/registry) | Append-only SQLite registry: auto-confirm by proof, expiry, renewal, bonded disputes, hash-chained log |
+| [`@accuard-tn/filter`](packages/filter)     | Snapshot builder and the offline `LocalFilter` client                                                  |
+| [`@accuard-tn/honeypot`](packages/honeypot) | `CanarySet`, `BaitAgent` capture pipeline, built-in decoders, JSONL replay                             |
+| [`@accuard-tn/cli`](packages/cli)           | `accuard-tn` command: build, verify and check snapshots; replay captures; submit records               |
 | [`contracts`](contracts)                    | Foundry test contracts (a token and a drain vault) for the proof tests                                 |
 
 ## Quick start
@@ -174,7 +174,7 @@ and the process list. Use keys that hold no funds: they sign records and snapsho
 
 ```bash
 # 1. Replay a capture from a bait agent: one {"source","text","timestamp"} per line.
-export DRAWLET_TN_ATTESTER_KEY=0x...   # the sensor's key
+export ACCUARD_TN_ATTESTER_KEY=0x...   # the sensor's key
 pnpm tn honeypot replay --in capture.jsonl --chain 4663 \
   --out records.jsonl --registry registry.db --trusted-sensor 0xSensorAddress
 
@@ -187,7 +187,7 @@ pnpm tn registry sweep --registry registry.db
 pnpm tn registry verify-log --registry registry.db
 
 # 4. Publish a snapshot (sequence goes up by one each time).
-export DRAWLET_TN_PUBLISHER_KEY=0x...
+export ACCUARD_TN_PUBLISHER_KEY=0x...
 pnpm tn snapshot build --registry registry.db --out snapshot.json \
   --ttl-days 7 --address-mode both --fp-rate 0.001
 
@@ -205,19 +205,19 @@ failed, `2` usage or other error. Output is JSON.
 ### In code
 
 ```ts
-import { LocalFilter } from '@drawlet-tn/filter';
+import { LocalFilter } from '@accuard-tn/filter';
 
 const filter = await LocalFilter.load('./snapshot.json', PUBLISHER_ADDRESS, {
   statePath: './filter-state.json', // remembers the highest sequence seen: rollback protection
 });
 filter.checkAddress(intent.to, 4663); // { flagged, hits: [{ type, severity, certainty, ... }] }
-filter.checkPayload(decodedLayerText); // pass text the Drawlet scanner already decoded
+filter.checkPayload(decodedLayerText); // pass text the Accuard scanner already decoded
 filter.checkTool({ name, description, inputSchema });
 ```
 
 ```ts
-import { BaitAgent, CanarySet } from '@drawlet-tn/honeypot';
-import { attesterFromPrivateKey } from '@drawlet-tn/format';
+import { BaitAgent, CanarySet } from '@accuard-tn/honeypot';
+import { attesterFromPrivateKey } from '@accuard-tn/format';
 
 const canaries = new CanarySet();
 canaries.generate(3, { label: 'treasury', plantedIn: 'system prompt of agent-7' });
@@ -229,7 +229,7 @@ await bait.ingest('x.com/@someone', text, unixSeconds); // { captured, record, s
 
 `BaitAgent` takes any `Decoder` (`{ name, decode(text) }`) and any detector function. The
 built-in decoders (Base64, hex, URL encoding, Morse, Unicode tag characters, zero-width removal)
-are enough to run on their own; in production, plug in the full Drawlet scanner (Base32,
+are enough to run on their own; in production, plug in the full Accuard scanner (Base32,
 Braille, NATO, ROT13, leetspeak, emoji smuggling and more) through the same interface.
 
 ## Reproducible proofs
@@ -265,7 +265,7 @@ claimed amount of every listed token (an optional tolerance in basis points is e
 
 ```jsonc
 {
-  "format": "drawlet-threat-snapshot",
+  "format": "accuard-threat-snapshot",
   "formatVersion": 1,
   "sequence": 42, // goes up every snapshot; clients refuse lower
   "publisher": "0x…",
@@ -331,10 +331,10 @@ lookup instead of answering from stale data.
 
 Records, snapshots, renewals, disputes, resolutions and confirmations are all signed as EIP-712
 typed data over one fixed struct, `Attestation(string purpose, bytes32 digest)`, in the domain
-`{ name: "Drawlet Threat Network", version: "1" }`. `digest` is keccak256 of the canonical JSON
+`{ name: "Accuard Threat Network", version: "1" }`. `digest` is keccak256 of the canonical JSON
 (sorted keys, no whitespace, no undefined, no floats it cannot represent) of the body without
-its signature. `purpose` names what is signed (`drawlet-threat-record/v1`,
-`drawlet-threat-snapshot/v1`, ...).
+its signature. `purpose` names what is signed (`accuard-threat-record/v1`,
+`accuard-threat-snapshot/v1`, ...).
 
 Why EIP-712 rather than EIP-191 `personal_sign`: the typed-data domain keeps these signatures
 apart from every other message the same key signs (a login prompt or phishing page cannot
@@ -353,7 +353,7 @@ not on the object, so it cannot be logged or serialised by accident.
 - **Log:** every state change (submitted, confirmed, rejected, renewed, dispute-opened,
   dispute-resolved, expired, snapshot-published) is appended in the same transaction, each
   entry hashing the one before it. `verifyLog()` finds any edited, removed or reordered entry.
-  Like Drawlet's audit log, this does not stop someone with the file from rebuilding the whole
+  Like Accuard's audit log, this does not stop someone with the file from rebuilding the whole
   chain; signing or anchoring the head is future work.
 - **Confirmation:** a reproducing proof; or a `honeypot`/`canary` record signed by a key listed
   in `trustedSensors` (off by default: the evidence is a capture by your own infrastructure); or
@@ -386,7 +386,7 @@ not on the object, so it cannot be logged or serialised by accident.
 - **The bait agent cannot act.** It has no wallet, signer or RPC client. Its only key is an
   `Attester`. It decodes and hashes text; it does not follow links or run anything.
 - **Raise-only.** A canary hit returns `Frozen`; `raiseLockdown` never lowers a level. Like
-  every Drawlet signal, a filter hit can only add risk, never turn a block into an allow.
+  every Accuard signal, a filter hit can only add risk, never turn a block into an allow.
 - **Secrets.** Excerpts are optional (off by default) and redacted: 32-byte hex (private keys),
   API-key shapes, JWTs and runs of 12+ BIP-39 words are removed. Keys are read from the
   environment, never printed, and never part of error messages.
@@ -402,7 +402,7 @@ not on the object, so it cannot be logged or serialised by accident.
 - **The default instruction detector is a few regular expressions** (a money verb plus an
   address or money word). It has false positives and misses (non-English, paraphrase). With
   `trustedSensors`, a false positive becomes a confirmed record. Production should plug in the
-  Drawlet scanner.
+  Accuard scanner.
 - **Payload and tool lookups are a linear scan.** Fine for tens of thousands of entries; a
   larger feed needs a BK-tree or multi-index hashing.
 - **Bloom-only snapshots** give "probable" hits with no severity or record id (reported as
@@ -445,7 +445,7 @@ packages/
   registry/   SQLite registry and signed actions (renewal, dispute, resolution, confirmation)
   filter/     Bloom filter, snapshot builder, LocalFilter
   honeypot/   canaries, decoders, bait agent, JSONL replay, lockdown levels
-  cli/        drawlet-tn command
+  cli/        accuard-tn command
 contracts/    Foundry project: TestToken and DrainVault (test fixtures, malicious on purpose)
 scripts/      export-bytecode.ts
 ```
@@ -453,7 +453,7 @@ scripts/      export-bytecode.ts
 ## Security
 
 Found a vulnerability? Do not open an issue. Follow the
-[security policy](https://github.com/drawlet-team/.github/blob/main/SECURITY.md).
+[security policy](https://github.com/accuard/.github/blob/main/SECURITY.md).
 
 How this repository protects itself:
 

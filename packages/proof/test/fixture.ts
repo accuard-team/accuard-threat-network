@@ -6,7 +6,7 @@ import {
   publicActions,
   walletActions,
 } from 'viem';
-import type { Address, Hex, Proof } from '@drawlet-tn/format';
+import type { Address, Hex, Proof } from '@accuard-tn/format';
 import { anvilInstalled, startAnvil } from '../src/index.ts';
 import type { AnvilInstance } from '../src/index.ts';
 import { DrainVaultBytecode, TestTokenBytecode } from './bytecode.ts';

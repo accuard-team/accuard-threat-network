@@ -1,4 +1,4 @@
-// Adapted from drawlet/packages/simulator/src/anvil.ts (same owner).
+// Adapted from accuard/packages/simulator/src/anvil.ts (same owner).
 import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';

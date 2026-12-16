@@ -9,8 +9,8 @@ import {
   toHex,
   walletActions,
 } from 'viem';
-import { proofSchema } from '@drawlet-tn/format';
-import type { Address, Hex, Proof } from '@drawlet-tn/format';
+import { proofSchema } from '@accuard-tn/format';
+import type { Address, Hex, Proof } from '@accuard-tn/format';
 import { startAnvil } from './anvil.ts';
 
 const ERC20 = parseAbi(['function balanceOf(address) view returns (uint256)']);

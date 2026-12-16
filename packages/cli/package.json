@@ -1,5 +1,5 @@
 {
-  "name": "@drawlet-tn/cli",
+  "name": "@accuard-tn/cli",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -7,18 +7,18 @@
     ".": "./src/index.ts"
   },
   "bin": {
-    "drawlet-tn": "./src/main.ts"
+    "accuard-tn": "./src/main.ts"
   },
   "scripts": {
     "test": "node --test --test-concurrency=1 \"test/**/*.test.ts\"",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@drawlet-tn/format": "workspace:*",
-    "@drawlet-tn/filter": "workspace:*",
-    "@drawlet-tn/honeypot": "workspace:*",
-    "@drawlet-tn/proof": "workspace:*",
-    "@drawlet-tn/registry": "workspace:*",
+    "@accuard-tn/format": "workspace:*",
+    "@accuard-tn/filter": "workspace:*",
+    "@accuard-tn/honeypot": "workspace:*",
+    "@accuard-tn/proof": "workspace:*",
+    "@accuard-tn/registry": "workspace:*",
     "viem": "2.58.13",
     "zod": "4.6.7"
   },

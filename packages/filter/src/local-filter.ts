@@ -7,8 +7,8 @@ import {
   hammingDistance,
   recoverAttester,
   toolHash,
-} from '@drawlet-tn/format';
-import type { Address, Hex, Severity, ToolDescription } from '@drawlet-tn/format';
+} from '@accuard-tn/format';
+import type { Address, Hex, Severity, ToolDescription } from '@accuard-tn/format';
 import { BloomFilter } from './bloom.ts';
 import { snapshotDigest, snapshotSchema } from './snapshot.ts';
 import type { AddressEntry, PayloadEntry, Snapshot, TickerEntry, ToolEntry } from './snapshot.ts';

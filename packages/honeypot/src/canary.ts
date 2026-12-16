@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
-import { addressSchema, timestampSchema } from '@drawlet-tn/format';
-import type { Address } from '@drawlet-tn/format';
+import { addressSchema, timestampSchema } from '@accuard-tn/format';
+import type { Address } from '@accuard-tn/format';
 import type { LockdownLevel } from './lockdown.ts';
 
 /*

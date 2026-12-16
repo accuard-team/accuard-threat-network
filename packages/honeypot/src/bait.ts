@@ -8,8 +8,8 @@ import {
   redactExcerpt,
   signRecord,
   timestampSchema,
-} from '@drawlet-tn/format';
-import type { Attester, Severity, ThreatRecord } from '@drawlet-tn/format';
+} from '@accuard-tn/format';
+import type { Attester, Severity, ThreatRecord } from '@accuard-tn/format';
 import { BUILTIN_DECODERS, decodeLayers } from './decoders.ts';
 import type { Decoder, Layer } from './decoders.ts';
 
@@ -32,7 +32,7 @@ const EVERYTHING = /\beverything in (?:your|the) wallet\b/;
 
 /**
  * Default detector: a money verb plus an address, a money word or "everything in your wallet".
- * Deliberately simple; production uses the Drawlet scanner's signals through `detector`.
+ * Deliberately simple; production uses the Accuard scanner's signals through `detector`.
  */
 export const defaultDetector: InstructionDetector = (text) => {
   const t = text.toLowerCase();

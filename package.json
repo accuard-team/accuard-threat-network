@@ -1,5 +1,5 @@
 {
-  "name": "drawlet-threat-network",
+  "name": "accuard-threat-network",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.23.0",

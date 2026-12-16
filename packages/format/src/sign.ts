@@ -16,7 +16,7 @@ import type { Address, Hex } from './schema.ts';
  * EIP-712 types) keeps one encoder for everything and nothing to drift between implementations.
  */
 
-export const EIP712_DOMAIN = { name: 'Drawlet Threat Network', version: '1' } as const;
+export const EIP712_DOMAIN = { name: 'Accuard Threat Network', version: '1' } as const;
 export const EIP712_TYPES = {
   Attestation: [
     { name: 'purpose', type: 'string' },
@@ -25,12 +25,12 @@ export const EIP712_TYPES = {
 } as const;
 
 export const PURPOSES = {
-  record: 'drawlet-threat-record/v1',
-  snapshot: 'drawlet-threat-snapshot/v1',
-  renewal: 'drawlet-threat-renewal/v1',
-  dispute: 'drawlet-threat-dispute/v1',
-  resolution: 'drawlet-threat-resolution/v1',
-  confirmation: 'drawlet-threat-confirmation/v1',
+  record: 'accuard-threat-record/v1',
+  snapshot: 'accuard-threat-snapshot/v1',
+  renewal: 'accuard-threat-renewal/v1',
+  dispute: 'accuard-threat-dispute/v1',
+  resolution: 'accuard-threat-resolution/v1',
+  confirmation: 'accuard-threat-confirmation/v1',
 } as const;
 export type Purpose = (typeof PURPOSES)[keyof typeof PURPOSES];
 

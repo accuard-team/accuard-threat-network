@@ -8,8 +8,8 @@ import {
   signatureSchema,
   timestampSchema,
   uintStringSchema,
-} from '@drawlet-tn/format';
-import type { Address, Attester, Hex, Purpose } from '@drawlet-tn/format';
+} from '@accuard-tn/format';
+import type { Address, Attester, Hex, Purpose } from '@accuard-tn/format';
 
 /*
  * Every state change other than a new record is also a signed message, so the log shows who did

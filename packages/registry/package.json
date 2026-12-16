@@ -1,5 +1,5 @@
 {
-  "name": "@drawlet-tn/registry",
+  "name": "@accuard-tn/registry",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -11,8 +11,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@drawlet-tn/format": "workspace:*",
-    "@drawlet-tn/proof": "workspace:*",
+    "@accuard-tn/format": "workspace:*",
+    "@accuard-tn/proof": "workspace:*",
     "viem": "2.58.13",
     "zod": "4.6.7"
   },

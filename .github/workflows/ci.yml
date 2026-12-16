@@ -68,7 +68,7 @@ jobs:
       - name: Anvil-dependent tests must run, not skip
         run: |
           for pkg in proof registry cli; do
-            out="$(pnpm --filter "@drawlet-tn/$pkg" test 2>&1)"
+            out="$(pnpm --filter "@accuard-tn/$pkg" test 2>&1)"
             echo "$out" | tail -8
             if echo "$out" | grep -q 'anvil not found'; then echo "$pkg: anvil tests skipped"; exit 1; fi
             echo "$out" | grep -qE '^ℹ skipped 0$'

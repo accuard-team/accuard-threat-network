@@ -5,8 +5,8 @@ import {
   fuzzyHash,
   signRecord,
   toolHash,
-} from '@drawlet-tn/format';
-import type { RecordDraft } from '@drawlet-tn/format';
+} from '@accuard-tn/format';
+import type { RecordDraft } from '@accuard-tn/format';
 import type { ActiveRecord } from '../src/index.ts';
 
 export const T0 = 1_797_000_000;

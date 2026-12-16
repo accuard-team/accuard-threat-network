@@ -2,8 +2,8 @@ import { createHash } from 'node:crypto';
 import { canonicalJson } from './canonical.ts';
 
 /*
- * Payload fingerprints. These must stay bit-for-bit identical to Drawlet's scanner
- * (packages/scanner/src/hash.ts), so a fingerprint taken by any Drawlet firewall matches one
+ * Payload fingerprints. These must stay bit-for-bit identical to Accuard's scanner
+ * (packages/scanner/src/hash.ts), so a fingerprint taken by any Accuard firewall matches one
  * taken here. The tests pin vectors produced by the scanner's own code.
  */
 

@@ -4,10 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, beforeEach, describe, test } from 'node:test';
 import { generatePrivateKey } from 'viem/accounts';
-import { attesterFromPrivateKey, exactHash, fuzzyHash, signRecord } from '@drawlet-tn/format';
-import type { Proof, RecordDraft, ThreatRecord } from '@drawlet-tn/format';
-import { ProofEnvironmentError } from '@drawlet-tn/proof';
-import type { ProofResult, ProofVerifier } from '@drawlet-tn/proof';
+import { attesterFromPrivateKey, exactHash, fuzzyHash, signRecord } from '@accuard-tn/format';
+import type { Proof, RecordDraft, ThreatRecord } from '@accuard-tn/format';
+import { ProofEnvironmentError } from '@accuard-tn/proof';
+import type { ProofResult, ProofVerifier } from '@accuard-tn/proof';
 import {
   Registry,
   signConfirmation,

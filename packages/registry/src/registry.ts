@@ -1,9 +1,9 @@
 import { chmodSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { PURPOSES, hashCanonical, subjectKey, verifyRecord } from '@drawlet-tn/format';
-import type { Address, Hex, ThreatRecord } from '@drawlet-tn/format';
-import { ProofEnvironmentError } from '@drawlet-tn/proof';
-import type { ProofResult, ProofVerifier } from '@drawlet-tn/proof';
+import { PURPOSES, hashCanonical, subjectKey, verifyRecord } from '@accuard-tn/format';
+import type { Address, Hex, ThreatRecord } from '@accuard-tn/format';
+import { ProofEnvironmentError } from '@accuard-tn/proof';
+import type { ProofResult, ProofVerifier } from '@accuard-tn/proof';
 import {
   actionDigest,
   confirmationSchema,

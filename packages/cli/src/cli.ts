@@ -2,18 +2,18 @@ import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { createReadStream } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { attesterFromPrivateKey } from '@drawlet-tn/format';
-import type { Address, Hex } from '@drawlet-tn/format';
-import { LocalFilter, buildSnapshot, snapshotDigest } from '@drawlet-tn/filter';
-import type { AddressMode, CheckResult } from '@drawlet-tn/filter';
-import { BUILTIN_DECODERS, BaitAgent, decodeLayers, replayJsonl } from '@drawlet-tn/honeypot';
-import { ForkProofVerifier } from '@drawlet-tn/proof';
-import { Registry } from '@drawlet-tn/registry';
+import { attesterFromPrivateKey } from '@accuard-tn/format';
+import type { Address, Hex } from '@accuard-tn/format';
+import { LocalFilter, buildSnapshot, snapshotDigest } from '@accuard-tn/filter';
+import type { AddressMode, CheckResult } from '@accuard-tn/filter';
+import { BUILTIN_DECODERS, BaitAgent, decodeLayers, replayJsonl } from '@accuard-tn/honeypot';
+import { ForkProofVerifier } from '@accuard-tn/proof';
+import { Registry } from '@accuard-tn/registry';
 
-export const PUBLISHER_KEY_ENV = 'DRAWLET_TN_PUBLISHER_KEY';
-export const ATTESTER_KEY_ENV = 'DRAWLET_TN_ATTESTER_KEY';
+export const PUBLISHER_KEY_ENV = 'ACCUARD_TN_PUBLISHER_KEY';
+export const ATTESTER_KEY_ENV = 'ACCUARD_TN_ATTESTER_KEY';
 
-export const USAGE = `drawlet-tn: Drawlet threat network tools
+export const USAGE = `accuard-tn: Accuard threat network tools
 
   snapshot build   --registry <db> --out <file> [--ttl-days 7] [--address-mode both|bloom|exact]
                    [--fp-rate 0.001] [--fuzzy-threshold 6]          key: $${PUBLISHER_KEY_ENV}

@@ -11,11 +11,11 @@ import {
   signatureSchema,
   simHashSchema,
   timestampSchema,
-} from '@drawlet-tn/format';
-import type { Attester, Hex, Severity, ThreatRecord } from '@drawlet-tn/format';
+} from '@accuard-tn/format';
+import type { Attester, Hex, Severity, ThreatRecord } from '@accuard-tn/format';
 import { BloomFilter, bloomParams } from './bloom.ts';
 
-export const SNAPSHOT_FORMAT = 'drawlet-threat-snapshot';
+export const SNAPSHOT_FORMAT = 'accuard-threat-snapshot';
 export const SNAPSHOT_FORMAT_VERSION = 1;
 const MAX_ENTRIES = 1_000_000;
 

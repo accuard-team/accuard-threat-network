@@ -1,5 +1,5 @@
 {
-  "name": "@drawlet-tn/honeypot",
+  "name": "@accuard-tn/honeypot",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@drawlet-tn/format": "workspace:*",
+    "@accuard-tn/format": "workspace:*",
     "viem": "2.58.13",
     "zod": "4.6.7"
   },

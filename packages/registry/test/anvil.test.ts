@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { generatePrivateKey } from 'viem/accounts';
-import { attesterFromPrivateKey, signRecord } from '@drawlet-tn/format';
-import { LocalProofVerifier } from '@drawlet-tn/proof';
+import { attesterFromPrivateKey, signRecord } from '@accuard-tn/format';
+import { LocalProofVerifier } from '@accuard-tn/proof';
 // The proof package's test chain: a token, a drain vault and a victim that approved it.
 import {
   CAN_RUN,

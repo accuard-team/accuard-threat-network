@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { generatePrivateKey } from 'viem/accounts';
-import { attesterFromPrivateKey, signRecord } from '@drawlet-tn/format';
+import { attesterFromPrivateKey, signRecord } from '@accuard-tn/format';
 import { ATTESTER_KEY_ENV, PUBLISHER_KEY_ENV, run } from '../src/index.ts';
 import {
   CAN_RUN,

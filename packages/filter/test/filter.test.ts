@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { generatePrivateKey } from 'viem/accounts';
-import { attesterFromPrivateKey } from '@drawlet-tn/format';
+import { attesterFromPrivateKey } from '@accuard-tn/format';
 import {
   BloomFilter,
   LocalFilter,

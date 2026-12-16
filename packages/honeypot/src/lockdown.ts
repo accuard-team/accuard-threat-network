@@ -1,4 +1,4 @@
-/** Drawlet's lockdown levels (build plan 2.9). Signals only raise them; only the owner lowers. */
+/** Accuard's lockdown levels (build plan 2.9). Signals only raise them; only the owner lowers. */
 export const LOCKDOWN_LEVELS = ['Normal', 'Cautious', 'Restricted', 'Frozen'] as const;
 export type LockdownLevel = (typeof LOCKDOWN_LEVELS)[number];
 

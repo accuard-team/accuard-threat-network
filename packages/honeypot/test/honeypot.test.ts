@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, mock, test } from 'node:test';
 import { generatePrivateKey } from 'viem/accounts';
-import { attesterFromPrivateKey, exactHash, verifyRecord } from '@drawlet-tn/format';
-import type { ThreatRecord } from '@drawlet-tn/format';
+import { attesterFromPrivateKey, exactHash, verifyRecord } from '@accuard-tn/format';
+import type { ThreatRecord } from '@accuard-tn/format';
 import {
   BUILTIN_DECODERS,
   BaitAgent,

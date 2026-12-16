@@ -1,6 +1,6 @@
 /*
  * A small built-in decoder set so the bait-agent pipeline works on its own. In production, plug
- * in the full Drawlet scanner (Base32, Braille, NATO, ROT13, leetspeak, emoji smuggling and
+ * in the full Accuard scanner (Base32, Braille, NATO, ROT13, leetspeak, emoji smuggling and
  * more) through the same `Decoder` interface.
  */
 
