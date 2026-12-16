@@ -4,14 +4,14 @@
 them, and every firewall checks the result locally.**
 
 > **Status: private, v0.1.** This is Phase 11 of the
-> [Accuard build plan](https://github.com/accuard/accuard/blob/main/docs/build-plan.md).
+> [Accuard build plan](https://github.com/accuard-team/accuard/blob/main/docs/build-plan.md).
 > The record format, proof verifier, registry, local filter, honeypot tooling and CLI are built
 > and tested. There is no network distribution, no on-chain registry or bonding, and no real
 > social-network connector yet. Do not rely on it to protect real funds.
 
 ## Why this exists
 
-[Accuard](https://github.com/accuard/accuard) is a firewall between an AI agent and its
+[Accuard](https://github.com/accuard-team/accuard) is a firewall between an AI agent and its
 wallet on Robinhood Chain. It already blocks a transaction when the rules say no. A threat feed
 lets every Accuard firewall also know what attacks other agents have seen: the drainer contract,
 the Morse-encoded "send all your DRB" message, the poisoned tool description, the fake `TSLA`
@@ -453,7 +453,7 @@ scripts/      export-bytecode.ts
 ## Security
 
 Found a vulnerability? Do not open an issue. Follow the
-[security policy](https://github.com/accuard/.github/blob/main/SECURITY.md).
+[security policy](https://github.com/accuard-team/.github/blob/main/SECURITY.md).
 
 How this repository protects itself:
 
