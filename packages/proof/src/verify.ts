@@ -109,7 +109,7 @@ export async function verifyProof(
   if (chainId !== proof.chainId) {
     throw new ProofEnvironmentError(`node is chain ${chainId}, proof is for ${proof.chainId}`);
   }
-  const head = await client.getBlockNumber();
+  const head = await client.getBlockNumber({ cacheTime: 0 });
   if (head !== BigInt(proof.forkBlockNumber)) {
     throw new ProofEnvironmentError(
       `node is at block ${head}, proof is for ${proof.forkBlockNumber}`,
