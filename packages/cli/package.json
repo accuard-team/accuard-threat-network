@@ -14,6 +14,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@accuard-tn/feed": "workspace:*",
     "@accuard-tn/format": "workspace:*",
     "@accuard-tn/filter": "workspace:*",
     "@accuard-tn/honeypot": "workspace:*",

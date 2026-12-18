@@ -5,9 +5,11 @@ them, and every firewall checks the result locally.**
 
 > **Status: private, v0.1.** This is Phase 11 of the
 > [Accuard build plan](https://github.com/accuard-team/accuard/blob/main/docs/build-plan.md).
-> The record format, proof verifier, registry, local filter, honeypot tooling and CLI are built
-> and tested. There is no network distribution, no on-chain registry or bonding, and no real
-> social-network connector yet. Do not rely on it to protect real funds.
+> The record format, proof verifier, registry, local filter, honeypot tooling, CLI and network
+> distribution (a feed server that publishes signed snapshots and takes reports, and a client that
+> pulls and verifies them) are built and tested. There is still no on-chain registry or bonding
+> and no real social-network connector, and nobody hosts a public feed. The code has not been
+> audited. Do not rely on it to protect real funds.
 
 ## Why this exists
 
@@ -32,7 +34,8 @@ until someone decides. That keeps voting, and the attacks on voting, to the case
 
 Asking a server "is address X bad?" tells that server what the agent is about to do. So the
 feed ships as a **signed snapshot file** that each firewall downloads and checks locally.
-Lookups never leave the machine.
+Lookups never leave the machine. The feed server hands out that one file and nothing else; it
+has no lookup endpoint to ask.
 
 Flags also **expire** unless someone renews them, and a flagged party can **dispute** with a
 bond. Without that, a threat registry becomes a censorship tool.
@@ -61,21 +64,25 @@ flowchart LR
 
     subgraph distribute["Distribution"]
         SNAP["Signed snapshot<br/>Bloom filter + exact lists,<br/>monotonic sequence"]
+        FEED["Feed server and mirrors<br/>one file over HTTP, ETag"]
     end
 
     subgraph firewalls["Every Accuard firewall"]
+        FC["FeedClient<br/>pull, verify, swap"]
         LF["LocalFilter<br/>offline lookups"]
         FW["Policy engine"]
     end
 
     BA --> DEC --> DET --> FP --> REC
     CN -- "intent touches a canary" --> FRZ["Freeze the agent<br/>(lockdown: Frozen)"]
-    RP --> REC
+    RP -- "POST /v1/reports" --> REC
     REC --> PV
     PV -- "reproduced: confirmed<br/>not reproduced: rejected" --> REG
     REC -- "no proof: unconfirmed" --> REG
     REG -- "confirmed, unexpired" --> SNAP
-    SNAP -- "download" --> LF
+    SNAP --> FEED
+    FEED -- "download the whole file" --> FC
+    FC -- "only if signature, sequence<br/>and expiry check out" --> LF
     LF -- "flags raise risk" --> FW
 ```
 
@@ -130,15 +137,16 @@ code.
 
 ## Packages
 
-| Package                                     | What it does                                                                                           |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| [`@accuard-tn/format`](packages/format)     | Record schemas (strict zod), canonical JSON, fingerprints, EIP-712 signing, excerpt redaction          |
-| [`@accuard-tn/proof`](packages/proof)       | Reproducible-proof verifier on a private anvil fork; anvil launcher                                    |
-| [`@accuard-tn/registry`](packages/registry) | Append-only SQLite registry: auto-confirm by proof, expiry, renewal, bonded disputes, hash-chained log |
-| [`@accuard-tn/filter`](packages/filter)     | Snapshot builder and the offline `LocalFilter` client                                                  |
-| [`@accuard-tn/honeypot`](packages/honeypot) | `CanarySet`, `BaitAgent` capture pipeline, built-in decoders, JSONL replay                             |
-| [`@accuard-tn/cli`](packages/cli)           | `accuard-tn` command: build, verify and check snapshots; replay captures; submit records               |
-| [`contracts`](contracts)                    | Foundry test contracts (a token and a drain vault) for the proof tests                                 |
+| Package                                     | What it does                                                                                                                         |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| [`@accuard-tn/format`](packages/format)     | Record schemas (strict zod), canonical JSON, fingerprints, EIP-712 signing, excerpt redaction                                        |
+| [`@accuard-tn/proof`](packages/proof)       | Reproducible-proof verifier on a private anvil fork; anvil launcher                                                                  |
+| [`@accuard-tn/registry`](packages/registry) | Append-only SQLite registry: auto-confirm by proof, expiry, renewal, bonded disputes, hash-chained log                               |
+| [`@accuard-tn/filter`](packages/filter)     | Snapshot builder and the offline `LocalFilter` client                                                                                |
+| [`@accuard-tn/honeypot`](packages/honeypot) | `CanarySet`, `BaitAgent` capture pipeline, built-in decoders, JSONL replay                                                           |
+| [`@accuard-tn/feed`](packages/feed)         | Distribution: feed server (signed snapshots out, signed reports in), publisher loop, `FeedClient` that pulls, verifies and hot-swaps |
+| [`@accuard-tn/cli`](packages/cli)           | `accuard-tn` command: build, verify and check snapshots; replay captures; submit records; serve and pull a feed                      |
+| [`contracts`](contracts)                    | Foundry test contracts (a token and a drain vault) for the proof tests                                                               |
 
 ## Quick start
 
@@ -196,11 +204,21 @@ pnpm tn snapshot verify --file snapshot.json --publisher 0xPublisher --state fil
 pnpm tn check address 0xabc... --chain 4663 --file snapshot.json --publisher 0xPublisher
 pnpm tn check text "$(cat message.txt)" --file snapshot.json --publisher 0xPublisher
 pnpm tn check tool --tool-file tool.json --file snapshot.json --publisher 0xPublisher
+
+# 6. Or run the feed: the server does steps 3 and 4 on a timer and takes reports over HTTP.
+pnpm tn feed serve --registry registry.db --port 8787 --interval 60 --ttl-days 7 \
+  --out snapshot.json --fork-url https://rpc.mainnet.chain.robinhood.com
+
+# 7. On each firewall: pull, verify and keep the snapshot current.
+pnpm tn feed pull --url https://feed.example/v1/snapshot --url https://mirror.example/snapshot.json \
+  --publisher 0xPublisher --out snapshot.json --state filter-state.json --watch
 ```
 
 `check text` runs the built-in decoders and checks every decoded view of the text (add
 `--no-decode` to skip that). Exit codes: `0` ok or not flagged, `1` flagged or verification
-failed, `2` usage or other error. Output is JSON.
+failed, `2` usage or other error. Output is JSON. `feed serve` and `feed pull --watch` run until
+interrupted and print one JSON object per line; `feed pull` without `--watch` pulls once and
+exits `1` if no URL gave an acceptable snapshot.
 
 ### In code
 
@@ -231,6 +249,150 @@ await bait.ingest('x.com/@someone', text, unixSeconds); // { captured, record, s
 built-in decoders (Base64, hex, URL encoding, Morse, Unicode tag characters, zero-width removal)
 are enough to run on their own; in production, plug in the full Accuard scanner (Base32,
 Braille, NATO, ROT13, leetspeak, emoji smuggling and more) through the same interface.
+
+## Running a feed
+
+A feed has three parts: one server that owns the registry and the publisher key, any number of
+mirrors that only copy a file, and a client inside each firewall.
+
+### Server
+
+```bash
+export ACCUARD_TN_PUBLISHER_KEY=0x...   # a key that holds no funds
+pnpm tn feed serve --registry registry.db --host 127.0.0.1 --port 8787 \
+  --interval 60 --ttl-days 7 --out /var/www/feed/snapshot.json \
+  --fork-url https://rpc.mainnet.chain.robinhood.com --trusted-sensor 0xSensorAddress
+```
+
+| Flag                                               | Default             | Meaning                                                                                              |
+| -------------------------------------------------- | ------------------- | ---------------------------------------------------------------------------------------------------- |
+| `--registry`                                       | required            | The SQLite registry file                                                                             |
+| `--host`, `--port`                                 | `127.0.0.1`, `8787` | Where to listen. It binds loopback unless you say otherwise                                          |
+| `--interval`                                       | `60`                | Seconds between publisher cycles                                                                     |
+| `--ttl-days`                                       | `7`                 | Lifetime of each snapshot                                                                            |
+| `--out`                                            | none                | Also write each snapshot to this file, for static mirrors                                            |
+| `--fork-url`                                       | none                | Re-run proofs on a private anvil fork of this RPC. Without it, reports with a proof stay unconfirmed |
+| `--trusted-sensor`                                 | none                | Honeypot and canary records from this key confirm without a proof. Repeatable                        |
+| `--address-mode`, `--fp-rate`, `--fuzzy-threshold` | as `snapshot build` | Passed to the snapshot builder                                                                       |
+
+Every `--interval` seconds the server sweeps expired records, and publishes a new snapshot with
+the next sequence only if the set of active records changed or the current snapshot has used
+half its lifetime. An idle feed does not use up sequence numbers. A new snapshot replaces the old
+one in a single step. A restart always publishes a fresh snapshot.
+
+| Route                   | What it returns                                                                                                                                                          |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /v1/snapshot`      | The latest signed snapshot: the same file `snapshot build` writes. Strong `ETag` (sequence and digest), `If-None-Match` gives `304`, `cache-control: public, max-age=60` |
+| `GET /v1/snapshot/meta` | `sequence`, `digest`, `publisher`, `createdAt`, `expiresAt`, `bytes` and the record `counts`                                                                             |
+| `POST /v1/reports`      | Takes one signed record as JSON. Answers `{ ok, id, status, reason }` with status `confirmed`, `unconfirmed` or `rejected`, or `{ ok: false, why }`                      |
+| `GET /v1/records/:id`   | A record's public status: type, chain, status, how it was confirmed, expiry. Not its evidence                                                                            |
+| `GET /v1/log/head`      | `{ length, head }` of the registry's hash-chained log, for mirrors and auditors to compare                                                                               |
+| `GET /v1/health`        | `200` while an unexpired snapshot is being served, `503` otherwise                                                                                                       |
+
+Reports are checked exactly as `registry submit` checks them: schema, id and signature first,
+then the proof if there is one. The answer is `200` for a stored record (including one whose
+proof did not reproduce: its status is `rejected`), `409` for a record already submitted, `422`
+for an invalid one, `400` for a body that is not JSON, `415` without `content-type:
+application/json`, `413` over 512 KiB, `429` over a rate limit and `503` when the server is busy
+or the proof could not be run. Limits are a fixed window of 60 seconds: 30 reports per IP,
+counted whether valid or not, and 10 per reporter address, counted only once the signature has
+checked out, so nobody can use up another reporter's allowance. Reports are checked one at a
+time.
+
+The server speaks plain HTTP. Put it behind a reverse proxy that terminates TLS. Behind a proxy
+every request comes from the proxy's address, so the per-IP limit becomes one shared limit unless
+you embed the server and pass `clientIp` (see "In code" below).
+
+### Mirrors
+
+A snapshot is trusted because of its signature, not because of where it came from. A mirror
+needs no key and no code: copy the file `--out` writes (or `GET /v1/snapshot`) to any static
+host or CDN. The file is replaced atomically, so a copy never sees half of it. A mirror that
+serves an old file cannot roll clients back (they refuse a lower sequence); the worst it can do
+is withhold updates, which the snapshot's expiry turns into a loud failure.
+
+### Client
+
+```bash
+pnpm tn feed pull --url https://feed.example/v1/snapshot --url https://mirror.example/snapshot.json \
+  --publisher 0xPublisher --out snapshot.json --state filter-state.json --watch --interval 300
+```
+
+`--url` is the full URL of the snapshot and can be repeated; URLs are tried in order and the
+first acceptable answer wins. URLs must be `https`, except loopback (`--allow-http` lifts that).
+Redirects are not followed. In code:
+
+```ts
+import { FeedClient, submitReport } from '@accuard-tn/feed';
+
+const feed = new FeedClient({
+  urls: ['https://feed.example/v1/snapshot', 'https://mirror.example/snapshot.json'],
+  publisher: PUBLISHER_ADDRESS, // the only key whose snapshots are accepted
+  snapshotPath: './snapshot.json', // the last verified snapshot, mode 0600
+  statePath: './filter-state.json', // highest sequence seen: rollback protection
+  onUpdate: (filter) => firewall.useFilter(filter),
+  onError: ({ source, why }) => log.warn('feed', source, why),
+});
+await feed.start(); // reads the local file, pulls once, then every 5 minutes with jitter
+
+feed.filter?.checkAddress(intent.to, 4663); // local, as before
+if (feed.stale) raiseRisk(feed.status.staleReason); // 'no-snapshot' | 'expired' | 'no-recent-pull'
+
+await submitReport('https://feed.example/v1/reports', signedRecord); // { ok, value: { id, status, reason } }
+```
+
+- Every download is written to a temporary file and opened with `LocalFilter.load`, the same
+  code and the same checks as a file on disk: publisher, signature, expiry, sequence. Only a file
+  that passes is renamed over the old one.
+- A download that fails any check (wrong publisher, bad or missing signature, older sequence,
+  expired, too large, timed out, not JSON) is reported through `onError` and in the result of
+  `refresh()`. The last good snapshot stays in use, in memory and on disk.
+- The client sends a `GET` for the configured URL with, at most, the `ETag` of the snapshot it
+  holds. It never sends an address, a text or a tool. Lookups are answered by the `LocalFilter`
+  from memory.
+- `stale` is true when there is no snapshot, the snapshot has expired (lookups then throw), or
+  no pull has succeeded for `staleAfterSeconds` (default one hour).
+
+To embed the server instead of using the CLI:
+
+```ts
+import { createFeedServer } from '@accuard-tn/feed';
+
+const server = createFeedServer({
+  registry, // a Registry from @accuard-tn/registry
+  publisher, // an Attester
+  intervalSeconds: 60,
+  rateLimit: { perIp: 30, perReporter: 10, windowSeconds: 60 },
+  clientIp: (req) => String(req.headers['x-real-ip'] ?? req.socket.remoteAddress),
+});
+server.listen(8787, '127.0.0.1'); // a node:http Server; the publisher loop runs while it listens
+await server.publishOnce(); // or run one cycle yourself
+```
+
+### Limits of the feed
+
+- **One publisher key.** Whoever holds it can publish anything, including a snapshot with every
+  flag removed. Clients pin one address; there is no rotation, no threshold signing and no way
+  to revoke a key short of reconfiguring every client.
+- **One server writes.** The registry is a single SQLite file owned by one process. Mirrors
+  spread the reading, not the writing or the trust.
+- **Rate limits are in memory.** They reset on restart, are not shared between processes, count
+  per IP address (not per IPv6 prefix), and a burst across a window boundary can get twice the
+  limit. They slow abuse down; they do not stop a distributed flood.
+- **No public feed is hosted by default.** Nothing in this repository points at a live server.
+  You run your own, or you are given a URL and a publisher address by someone you trust.
+- **No TLS in the server.** It expects a reverse proxy in front.
+- **Whole-file updates.** Every change means downloading the whole snapshot again. There are no
+  delta updates.
+- **A mirror or a network attacker can withhold updates.** The client notices only through
+  `stale` and, finally, the snapshot's expiry. A `304` is taken at its word until then.
+- **The feed sees who pulls and when.** It does not see what they look up, but the IP addresses
+  of the firewalls that follow a feed are visible to it and to its mirrors.
+- **The log head is not signed.** `/v1/log/head` lets two parties compare, but a server can
+  still show different logs to different people.
+- **Reports are public and unauthenticated beyond their signature.** Anyone with a key can file
+  one. Without a proof or a trusted sensor it stays `unconfirmed` and out of snapshots until an
+  operator confirms it.
 
 ## Reproducible proofs
 
@@ -378,7 +540,13 @@ not on the object, so it cannot be logged or serialised by accident.
   signature check out.
 - **Lookups are local.** The filter package imports no networking module. A test stubs `fetch`,
   `http`, `https`, `http2`, `net`, `tls`, `dgram` and `dns`, loads a snapshot and runs every kind
-  of lookup, and asserts none was called.
+  of lookup, and asserts none was called. The feed client only downloads the whole snapshot; a
+  test records every request the server receives and finds nothing but that `GET`.
+- **Hostile network input.** The feed server reads one kind of body, capped in size and time,
+  parsed as strict JSON (a `__proto__` key is refused) and then by the record schema. Paths are
+  compared as strings and never reach the file system. Errors inside the server are answered
+  with a fixed message. The client caps the size and time of every download, follows no
+  redirects, and believes nothing before the signature checks out.
 - **Rollback and equivocation.** Snapshot sequences only go up, on the publisher side
   (`recordSnapshot`) and the client side (`statePath`).
 - **Expiry everywhere.** Records, renewals and snapshots expire, and expired entries are
@@ -419,22 +587,23 @@ not on the object, so it cannot be logged or serialised by accident.
   or anchored log heads are future work.
 - **Operators are trusted** for manual confirmation and dispute resolution, and the trusted
   publisher key is a single point of failure. Key rotation is not built.
-- **No distribution channel.** Snapshots are files; how they reach firewalls is up to you.
+- **Distribution is one server and one key.** See "Limits of the feed" above.
 
 ## Roadmap
 
-| What                                                                                    | State   |
-| --------------------------------------------------------------------------------------- | ------- |
-| Five threat types, canonical signed records                                             | Built   |
-| Reproducible proofs and auto-confirmation                                               | Built   |
-| Local filter: signed snapshots, Bloom filter, rollback protection                       | Built   |
-| Expiry, renewal and bonded disputes (off-chain bookkeeping)                             | Built   |
-| Canary addresses and the bait-agent capture pipeline                                    | Built   |
-| On-chain registry and bonding: bonds held and slashed by a contract                     | Planned |
-| ERC-8004 reputation: reporters and sensors build a public track record                  | Planned |
-| Real bait agents and social connectors (X, Farcaster, Telegram, Discord)                | Planned |
-| Network distribution: mirrored snapshots, delta updates, signed log heads, key rotation | Planned |
-| Voting for records without a proof (only where proofs are impossible)                   | Planned |
+| What                                                                     | State   |
+| ------------------------------------------------------------------------ | ------- |
+| Five threat types, canonical signed records                              | Built   |
+| Reproducible proofs and auto-confirmation                                | Built   |
+| Local filter: signed snapshots, Bloom filter, rollback protection        | Built   |
+| Expiry, renewal and bonded disputes (off-chain bookkeeping)              | Built   |
+| Canary addresses and the bait-agent capture pipeline                     | Built   |
+| On-chain registry and bonding: bonds held and slashed by a contract      | Planned |
+| ERC-8004 reputation: reporters and sensors build a public track record   | Planned |
+| Real bait agents and social connectors (X, Farcaster, Telegram, Discord) | Planned |
+| Network distribution: feed server, static mirrors, pulling client        | Built   |
+| Delta updates, signed log heads, publisher key rotation                  | Planned |
+| Voting for records without a proof (only where proofs are impossible)    | Planned |
 
 ## Repository layout
 
@@ -445,6 +614,7 @@ packages/
   registry/   SQLite registry and signed actions (renewal, dispute, resolution, confirmation)
   filter/     Bloom filter, snapshot builder, LocalFilter
   honeypot/   canaries, decoders, bait agent, JSONL replay, lockdown levels
+  feed/       feed server, publisher loop, rate limiter, FeedClient, submitReport
   cli/        accuard-tn command
 contracts/    Foundry project: TestToken and DrainVault (test fixtures, malicious on purpose)
 scripts/      export-bytecode.ts

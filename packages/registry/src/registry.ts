@@ -616,6 +616,19 @@ export class Registry {
     }));
   }
 
+  /**
+   * The newest entry's hash and the number of entries, read in constant time. This trusts the
+   * stored hash; `verifyLog()` is the call that checks the chain.
+   */
+  logHead(): { length: number; head: Hex } {
+    const row = this.#db
+      .prepare('SELECT seq, entry_hash FROM log ORDER BY seq DESC LIMIT 1')
+      .get() as Row | undefined;
+    return row
+      ? { length: Number(row['seq']), head: row['entry_hash'] as Hex }
+      : { length: 0, head: ZERO_HASH };
+  }
+
   /** Walk the hash chain. Any edited, removed or reordered entry breaks it. */
   verifyLog():
     { ok: true; entries: number; head: Hex } | { ok: false; brokenAtSeq: number; why: string } {

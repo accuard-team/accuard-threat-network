@@ -4,6 +4,8 @@ import { createReadStream } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { attesterFromPrivateKey } from '@accuard-tn/format';
 import type { Address, Hex } from '@accuard-tn/format';
+import { FeedClient, createFeedServer } from '@accuard-tn/feed';
+import type { PullFailure, RefreshResult } from '@accuard-tn/feed';
 import { LocalFilter, buildSnapshot, snapshotDigest } from '@accuard-tn/filter';
 import type { AddressMode, CheckResult } from '@accuard-tn/filter';
 import { BUILTIN_DECODERS, BaitAgent, decodeLayers, replayJsonl } from '@accuard-tn/honeypot';
@@ -31,6 +33,14 @@ export const USAGE = `accuard-tn: Accuard threat network tools
   registry sweep   --registry <db>
   registry verify-log --registry <db>
 
+  feed serve       --registry <db> [--host 127.0.0.1] [--port 8787] [--interval 60] [--ttl-days 7]
+                   [--out <snapshot file for mirrors>] [--fork-url <rpc>] [--trusted-sensor <address>]...
+                   [--address-mode both|bloom|exact] [--fp-rate 0.001] [--fuzzy-threshold 6]
+                                                                    key: $${PUBLISHER_KEY_ENV}
+  feed pull        --url <snapshot url>... --publisher <address> --out <snapshot> --state <file>
+                   [--watch] [--interval 300] [--allow-http]
+
+feed serve and feed pull --watch run until interrupted and print one JSON object per line.
 Keys are read from the environment only, never from arguments (they would land in shell history
 and the process list). Exit codes: 0 ok / not flagged, 1 flagged or verification failed, 2 usage
 or other error.`;
@@ -39,6 +49,8 @@ export interface Io {
   out: (s: string) => void;
   err: (s: string) => void;
   env: Record<string, string | undefined>;
+  /** Ends the commands that run until interrupted (feed serve, feed pull --watch). */
+  signal?: AbortSignal;
 }
 
 class UsageError extends Error {}
@@ -61,6 +73,12 @@ const OPTIONS = {
   excerpts: { type: 'boolean' },
   'fork-url': { type: 'string' },
   'trusted-sensor': { type: 'string', multiple: true },
+  host: { type: 'string' },
+  port: { type: 'string' },
+  interval: { type: 'string' },
+  url: { type: 'string', multiple: true },
+  watch: { type: 'boolean' },
+  'allow-http': { type: 'boolean' },
   help: { type: 'boolean', short: 'h' },
 } as const;
 
@@ -92,6 +110,32 @@ function key(io: Io, name: string): Hex {
 }
 
 const json = (x: unknown) => JSON.stringify(x, null, 2);
+/** One event of a long-running command: a single line, so the output can be read as a stream. */
+const line = (x: unknown) => JSON.stringify(x);
+
+function addressMode(v: Values): AddressMode {
+  const mode = (v['address-mode'] ?? 'both') as AddressMode;
+  if (!['both', 'bloom', 'exact'].includes(mode)) throw new UsageError('bad --address-mode');
+  return mode;
+}
+
+function untilAborted(signal: AbortSignal | undefined): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal?.aborted) resolve();
+    else signal?.addEventListener('abort', () => resolve(), { once: true });
+  });
+}
+
+function pullSummary(r: RefreshResult, client: FeedClient): Record<string, unknown> {
+  const failures: PullFailure[] = r.ok ? r.value.failures : r.failures;
+  return {
+    ok: r.ok,
+    ...(r.ok ? { updated: r.value.updated, url: r.value.url } : { why: r.why }),
+    ...(client.filter ? client.filter.info : {}),
+    stale: client.stale,
+    failures,
+  };
+}
 
 async function openFilter(v: Values): Promise<LocalFilter> {
   return LocalFilter.load(need(v, 'file'), address(need(v, 'publisher'), '--publisher'), {
@@ -127,9 +171,7 @@ export async function run(argv: string[], io: Io): Promise<number> {
         const publisher = attesterFromPrivateKey(key(io, PUBLISHER_KEY_ENV));
         const reg = new Registry({ path: need(v, 'registry') });
         try {
-          const mode = (v['address-mode'] ?? 'both') as AddressMode;
-          if (!['both', 'bloom', 'exact'].includes(mode))
-            throw new UsageError('bad --address-mode');
+          const mode = addressMode(v);
           const sequence = reg.nextSnapshotSequence();
           const snap = await buildSnapshot(reg.active(), {
             publisher,
@@ -310,6 +352,107 @@ export async function run(argv: string[], io: Io): Promise<number> {
         } finally {
           reg.close();
         }
+      }
+      case 'feed serve': {
+        const publisher = attesterFromPrivateKey(key(io, PUBLISHER_KEY_ENV));
+        const host = v.host ?? '127.0.0.1';
+        const port = int(v.port ?? '8787', '--port');
+        if (port > 65_535) throw new UsageError('--port must be at most 65535');
+        const interval = int(v.interval ?? '60', '--interval');
+        if (interval < 1) throw new UsageError('--interval must be at least 1');
+        const ttlDays = int(v['ttl-days'] ?? '7', '--ttl-days');
+        if (ttlDays < 1) throw new UsageError('--ttl-days must be at least 1');
+        const mode = addressMode(v);
+        const sensors = (v['trusted-sensor'] ?? []).map((a) => address(a, '--trusted-sensor'));
+        const reg = new Registry({
+          path: need(v, 'registry'),
+          ...(v['fork-url'] ? { verifier: new ForkProofVerifier({ forkUrl: v['fork-url'] }) } : {}),
+          trustedSensors: sensors,
+        });
+        const server = createFeedServer({
+          registry: reg,
+          publisher,
+          intervalSeconds: interval,
+          ttlSeconds: ttlDays * 86_400,
+          addressMode: mode,
+          ...(v['fp-rate'] ? { falsePositiveRate: Number(v['fp-rate']) } : {}),
+          ...(v['fuzzy-threshold']
+            ? { fuzzyThreshold: int(v['fuzzy-threshold'], '--fuzzy-threshold') }
+            : {}),
+          ...(v.out ? { snapshotPath: v.out } : {}),
+          onCycle: (r) => {
+            if (!r.ok) io.err(`error: ${r.why}`);
+            else if (r.value.published) io.out(line({ event: 'published', ...r.value }));
+          },
+          // The cause stays out of the output: a verifier error can quote the fork URL.
+          onError: () => io.err('error: a request failed inside the server'),
+        });
+        try {
+          await new Promise<void>((resolve, reject) => {
+            server.once('error', reject);
+            server.listen(port, host, resolve);
+          });
+          const bound = server.address();
+          io.out(
+            line({
+              event: 'listening',
+              host,
+              port: typeof bound === 'object' && bound ? bound.port : port,
+              publisher: publisher.address,
+              intervalSeconds: interval,
+              ttlDays,
+              proofs: v['fork-url'] ? 'fork' : 'none',
+            }),
+          );
+          await untilAborted(io.signal);
+        } finally {
+          if (server.listening) {
+            await new Promise<void>((resolve) => {
+              server.close(() => resolve());
+              server.closeAllConnections();
+            });
+          }
+          reg.close();
+        }
+        return 0;
+      }
+      case 'feed pull': {
+        if (!v.url || v.url.length === 0) throw new UsageError('--url is required');
+        const watch = v.watch === true;
+        let client: FeedClient;
+        try {
+          client = new FeedClient({
+            urls: v.url,
+            publisher: address(need(v, 'publisher'), '--publisher'),
+            snapshotPath: need(v, 'out'),
+            statePath: need(v, 'state'),
+            allowHttp: v['allow-http'] === true,
+            ...(v.interval ? { intervalSeconds: int(v.interval, '--interval') } : {}),
+            ...(watch
+              ? {
+                  onUpdate: (f, pulled) =>
+                    io.out(line({ event: 'updated', url: pulled.url, ...f.info })),
+                  onError: (f) => io.out(line({ event: 'failed', ...f })),
+                }
+              : {}),
+          });
+        } catch (e) {
+          if (e instanceof TypeError || e instanceof RangeError) throw new UsageError(e.message);
+          throw e;
+        }
+        if (!watch) {
+          const r = await client.refresh();
+          io.out(json(pullSummary(r, client)));
+          return r.ok ? 0 : 1;
+        }
+        const first = await client.start();
+        try {
+          io.out(line({ event: 'started', ...pullSummary(first, client) }));
+          await untilAborted(io.signal);
+        } finally {
+          client.stop();
+        }
+        return 0;
       }
       default:
         throw new UsageError(`unknown command "${command}"`);

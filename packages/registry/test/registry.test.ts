@@ -364,6 +364,8 @@ describe('registry', () => {
     const v = reg.verifyLog();
     assert.ok(v.ok);
     assert.equal(v.entries, 4);
+    assert.deepEqual(reg.logHead(), { length: 4, head: v.head });
+    assert.deepEqual(make(null).logHead(), { length: 0, head: `0x${'00'.repeat(32)}` });
 
     const db = reg.unsafeDatabase;
     assert.throws(() => db.exec("UPDATE log SET kind = 'x' WHERE seq = 2"), /append-only/);
