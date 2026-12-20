@@ -116,7 +116,7 @@ class SqlStore implements EdgeStore {
 }
 
 /** ERC-20 balanceOf, as one JSON-RPC call. */
-async function balanceOf(rpc: string, token: string, owner: Address): Promise<bigint> {
+async function readBalance(rpc: string, token: string, owner: Address): Promise<bigint> {
   const response = await fetch(rpc, {
     method: 'POST',
     // A Worker sends no User-Agent of its own, and some RPC hosts refuse a request without one.
@@ -130,7 +130,7 @@ async function balanceOf(rpc: string, token: string, owner: Address): Promise<bi
         'latest',
       ],
     }),
-    signal: AbortSignal.timeout(10_000),
+    signal: AbortSignal.timeout(8_000),
   });
   if (!response.ok) throw new Error(`rpc answered ${response.status}`);
   const answer = (await response.json()) as { result?: unknown };
@@ -138,6 +138,23 @@ async function balanceOf(rpc: string, token: string, owner: Address): Promise<bi
     throw new Error('rpc gave no balance');
   }
   return BigInt(answer.result);
+}
+
+/**
+ * The public RPC limits how often one address may ask, and a Worker shares its address with
+ * others, so a read is often refused (429) through no fault of ours. Ask again a few times.
+ */
+async function balanceOf(rpc: string, token: string, owner: Address): Promise<bigint> {
+  let last: unknown;
+  for (const wait of [0, 400, 1200, 2500]) {
+    if (wait) await new Promise((resolve) => setTimeout(resolve, wait + Math.random() * 300));
+    try {
+      return await readBalance(rpc, token, owner);
+    } catch (error) {
+      last = error;
+    }
+  }
+  throw last;
 }
 
 export class FeedEdge extends DurableObject<Env> {
