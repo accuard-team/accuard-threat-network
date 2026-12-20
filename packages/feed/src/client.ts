@@ -57,6 +57,13 @@ export interface FeedClientOptions {
    * server's `/v1/snapshot`, or the same file on any static host. https only, except loopback.
    */
   urls: string[];
+  /**
+   * Keys for URLs that need one, by URL exactly as written in `urls`: a holder key for the live
+   * channel of a hosted feed. A key is sent as a bearer token to its own URL and to no other,
+   * so a mirror never sees it. A URL that refuses the key fails like any other and the next URL
+   * is tried, so list the public channel after the live one.
+   */
+  keys?: Record<string, string>;
   /** The only address whose snapshots are accepted. */
   publisher: Address;
   /** Where the verified snapshot is kept (mode 0600). Read back on the next start. */
@@ -96,6 +103,8 @@ function reason(e: unknown): string {
 export class FeedClient {
   readonly #o: FeedClientOptions;
   readonly #urls: string[];
+  /** Bearer key per checked URL. */
+  readonly #keys = new Map<string, string>();
   readonly #publisher: Address;
   readonly #clock: () => number;
   readonly #interval: number;
@@ -123,6 +132,13 @@ export class FeedClient {
     }
     this.#o = options;
     this.#urls = options.urls.map((u) => checkUrl(u, options.allowHttp));
+    for (const [url, key] of Object.entries(options.keys ?? {})) {
+      const at = options.urls.indexOf(url);
+      if (at < 0) throw new TypeError('a key was given for a URL that is not in urls');
+      if (!/^[\x21-\x7e]{1,2048}$/.test(key))
+        throw new TypeError('a key has characters a header cannot carry');
+      this.#keys.set(this.#urls[at]!, key);
+    }
     this.#publisher = options.publisher.toLowerCase() as Address;
     this.#clock = options.clock ?? (() => Math.floor(Date.now() / 1000));
     this.#interval = options.intervalSeconds ?? 300;
@@ -250,12 +266,14 @@ export class FeedClient {
 
   async #pull(url: string, failures: PullFailure[]): Promise<Pulled | null> {
     const known = this.#filter ? this.#etags.get(url) : undefined;
+    const key = this.#keys.get(url);
     const res = await fetchCapped(
       url,
       {
         headers: {
           accept: 'application/json',
           ...(known ? { 'if-none-match': known } : {}),
+          ...(key ? { authorization: `Bearer ${key}` } : {}),
         },
       },
       [200],

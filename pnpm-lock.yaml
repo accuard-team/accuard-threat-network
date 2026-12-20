@@ -51,6 +51,31 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
+      '@accuard-tn/edge':
+        specifier: workspace:*
+        version: link:../edge
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+
+  packages/edge:
+    dependencies:
+      '@accuard-tn/filter':
+        specifier: workspace:*
+        version: link:../filter
+      '@accuard-tn/format':
+        specifier: workspace:*
+        version: link:../format
+      viem:
+        specifier: 2.58.13
+        version: 2.58.13(typescript@6.0.3)(zod@4.6.7)
+    devDependencies:
+      '@accuard-tn/feed':
+        specifier: workspace:*
+        version: link:../feed
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12

@@ -1,0 +1,23 @@
+{
+  "name": "@accuard-tn/edge",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "node --test \"test/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@accuard-tn/filter": "workspace:*",
+    "@accuard-tn/format": "workspace:*",
+    "viem": "2.58.13"
+  },
+  "devDependencies": {
+    "@accuard-tn/feed": "workspace:*",
+    "@types/node": "26.6.12",
+    "typescript": "6.0.3"
+  }
+}

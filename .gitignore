@@ -9,3 +9,5 @@ keys/
 contracts/cache/
 contracts/out/
 .DS_Store
+.cloudflare/
+.dev.vars

@@ -4,7 +4,7 @@ import { createReadStream } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { attesterFromPrivateKey } from '@accuard-tn/format';
 import type { Address, Hex } from '@accuard-tn/format';
-import { FeedClient, createFeedServer } from '@accuard-tn/feed';
+import { FeedClient, createFeedServer, pushSnapshot } from '@accuard-tn/feed';
 import type { PullFailure, RefreshResult } from '@accuard-tn/feed';
 import { LocalFilter, buildSnapshot, snapshotDigest } from '@accuard-tn/filter';
 import type { AddressMode, CheckResult } from '@accuard-tn/filter';
@@ -14,6 +14,10 @@ import { Registry } from '@accuard-tn/registry';
 
 export const PUBLISHER_KEY_ENV = 'ACCUARD_TN_PUBLISHER_KEY';
 export const ATTESTER_KEY_ENV = 'ACCUARD_TN_ATTESTER_KEY';
+/** The secret a hosted edge wants before it looks at a pushed snapshot. */
+export const PUSH_TOKEN_ENV = 'ACCUARD_TN_PUSH_TOKEN';
+/** A holder key for the first --url of feed pull (the live channel of a hosted feed). */
+export const FEED_KEY_ENV = 'ACCUARD_TN_FEED_KEY';
 
 export const USAGE = `accuard-tn: Accuard threat network tools
 
@@ -35,10 +39,14 @@ export const USAGE = `accuard-tn: Accuard threat network tools
 
   feed serve       --registry <db> [--host 127.0.0.1] [--port 8787] [--interval 60] [--ttl-days 7]
                    [--out <snapshot file for mirrors>] [--fork-url <rpc>] [--trusted-sensor <address>]...
+                   [--push-url <edge publish url>, needs --out; token: $${PUSH_TOKEN_ENV}]
                    [--address-mode both|bloom|exact] [--fp-rate 0.001] [--fuzzy-threshold 6]
                                                                     key: $${PUBLISHER_KEY_ENV}
   feed pull        --url <snapshot url>... --publisher <address> --out <snapshot> --state <file>
                    [--watch] [--interval 300] [--allow-http]
+                   holder key for the first --url: $${FEED_KEY_ENV}
+  feed push        --push-url <edge publish url> --file <snapshot> [--allow-http]
+                                                                    token: $${PUSH_TOKEN_ENV}
 
 feed serve and feed pull --watch run until interrupted and print one JSON object per line.
 Keys are read from the environment only, never from arguments (they would land in shell history
@@ -79,6 +87,7 @@ const OPTIONS = {
   url: { type: 'string', multiple: true },
   watch: { type: 'boolean' },
   'allow-http': { type: 'boolean' },
+  'push-url': { type: 'string' },
   help: { type: 'boolean', short: 'h' },
 } as const;
 
@@ -107,6 +116,12 @@ function key(io: Io, name: string): Hex {
   if (!k) throw new UsageError(`set ${name} in the environment`);
   if (!/^0x[0-9a-fA-F]{64}$/.test(k)) throw new UsageError(`${name} is not a 32-byte hex key`);
   return k as Hex;
+}
+
+function token(io: Io, name: string): string {
+  const t = io.env[name];
+  if (!t) throw new UsageError(`set ${name} in the environment`);
+  return t;
 }
 
 const json = (x: unknown) => JSON.stringify(x, null, 2);
@@ -369,6 +384,23 @@ export async function run(argv: string[], io: Io): Promise<number> {
           ...(v['fork-url'] ? { verifier: new ForkProofVerifier({ forkUrl: v['fork-url'] }) } : {}),
           trustedSensors: sensors,
         });
+        // With --push-url every published snapshot also goes to a hosted edge, read back from
+        // the file --out wrote, so the edge gets the bytes that were signed.
+        const pushUrl = v['push-url'];
+        if (pushUrl && !v.out) throw new UsageError('--push-url needs --out');
+        const pushToken = pushUrl ? token(io, PUSH_TOKEN_ENV) : '';
+        const push = pushUrl
+          ? async () => {
+              const r = await pushSnapshot({
+                url: pushUrl,
+                token: pushToken,
+                body: readFileSync(v.out!, 'utf8'),
+                allowHttp: v['allow-http'] === true,
+              });
+              if (r.ok) io.out(line({ event: 'pushed', stored: r.stored, sequence: r.sequence }));
+              else io.err(`error: push failed: ${r.why}`);
+            }
+          : null;
         const server = createFeedServer({
           registry: reg,
           publisher,
@@ -382,7 +414,10 @@ export async function run(argv: string[], io: Io): Promise<number> {
           ...(v.out ? { snapshotPath: v.out } : {}),
           onCycle: (r) => {
             if (!r.ok) io.err(`error: ${r.why}`);
-            else if (r.value.published) io.out(line({ event: 'published', ...r.value }));
+            else if (r.value.published) {
+              io.out(line({ event: 'published', ...r.value }));
+              if (push) void push();
+            }
           },
           // The cause stays out of the output: a verifier error can quote the fork URL.
           onError: () => io.err('error: a request failed inside the server'),
@@ -416,13 +451,25 @@ export async function run(argv: string[], io: Io): Promise<number> {
         }
         return 0;
       }
+      case 'feed push': {
+        const r = await pushSnapshot({
+          url: need(v, 'push-url'),
+          token: token(io, PUSH_TOKEN_ENV),
+          body: readFileSync(need(v, 'file'), 'utf8'),
+          allowHttp: v['allow-http'] === true,
+        });
+        io.out(json(r));
+        return r.ok ? 0 : 1;
+      }
       case 'feed pull': {
         if (!v.url || v.url.length === 0) throw new UsageError('--url is required');
+        const feedKey = io.env[FEED_KEY_ENV];
         const watch = v.watch === true;
         let client: FeedClient;
         try {
           client = new FeedClient({
             urls: v.url,
+            ...(feedKey ? { keys: { [v.url[0]!]: feedKey } } : {}),
             publisher: address(need(v, 'publisher'), '--publisher'),
             snapshotPath: need(v, 'out'),
             statePath: need(v, 'state'),

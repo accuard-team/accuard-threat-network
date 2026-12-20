@@ -2,7 +2,13 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    ignores: ['**/node_modules/**', '**/dist/**', 'contracts/cache/**', 'contracts/out/**'],
+    ignores: [
+      '**/node_modules/**',
+      '**/dist/**',
+      'contracts/cache/**',
+      'contracts/out/**',
+      '**/.cloudflare/**',
+    ],
   },
   ...tseslint.configs.recommended,
   {

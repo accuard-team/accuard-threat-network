@@ -7,8 +7,9 @@ them, and every firewall checks the result locally.**
 > [Accuard build plan](https://github.com/accuard-team/accuard/blob/main/docs/build-plan.md).
 > The record format, proof verifier, registry, local filter, honeypot tooling, CLI and network
 > distribution (a feed server that publishes signed snapshots and takes reports, and a client that
-> pulls and verifies them) are built and tested. There is still no on-chain registry or bonding
-> and no real social-network connector, and nobody hosts a public feed. The code has not been
+> pulls and verifies them) and a hosted edge with a live and a delayed channel are built and
+> tested. There is still no on-chain registry or bonding and no real social-network connector,
+> and nobody hosts a public feed yet. The code has not been
 > audited. Do not rely on it to protect real funds.
 
 ## Why this exists
@@ -145,6 +146,7 @@ code.
 | [`@accuard-tn/filter`](packages/filter)     | Snapshot builder and the offline `LocalFilter` client                                                                                |
 | [`@accuard-tn/honeypot`](packages/honeypot) | `CanarySet`, `BaitAgent` capture pipeline, built-in decoders, JSONL replay                                                           |
 | [`@accuard-tn/feed`](packages/feed)         | Distribution: feed server (signed snapshots out, signed reports in), publisher loop, `FeedClient` that pulls, verifies and hot-swaps |
+| [`@accuard-tn/edge`](packages/edge)         | Hosted edge: stores pushed snapshots after checking the signature; live channel for holders, delayed public channel                  |
 | [`@accuard-tn/cli`](packages/cli)           | `accuard-tn` command: build, verify and check snapshots; replay captures; submit records; serve and pull a feed                      |
 | [`contracts`](contracts)                    | Foundry test contracts (a token and a drain vault) for the proof tests                                                               |
 
@@ -310,6 +312,57 @@ needs no key and no code: copy the file `--out` writes (or `GET /v1/snapshot`) t
 host or CDN. The file is replaced atomically, so a copy never sees half of it. A mirror that
 serves an old file cannot roll clients back (they refuse a lower sequence); the worst it can do
 is withhold updates, which the snapshot's expiry turns into a loud failure.
+
+### Hosted edge
+
+`packages/edge` is a small service that sits in front of a publisher and gives out its snapshots
+on two channels:
+
+| Channel | Path                | Who                                   | What                              |
+| ------- | ------------------- | ------------------------------------- | --------------------------------- |
+| live    | `/live/v1/snapshot` | wallets holding the token, with a key | the newest snapshot               |
+| public  | `/v1/snapshot`      | anyone                                | the newest one at least a day old |
+
+The edge holds no signing key. The publisher pushes each signed snapshot to `PUT /v1/publish`;
+the edge checks the signature against the one publisher address it is configured with before it
+stores anything, and refuses a lower sequence. A stolen push token therefore cannot publish a
+forged list, and neither can the edge's operator. Clients check the signature again.
+
+The delay counts from when the edge received a snapshot, not from the date inside it, so a
+snapshot cannot be backdated onto the public channel. Snapshots are valid for 7 days by default,
+so a day-old one is still accepted by clients; a delay close to the TTL would not be.
+
+```bash
+# publisher: serve as before, and push every new snapshot to the edge
+ACCUARD_TN_PUBLISHER_KEY=0x… ACCUARD_TN_PUSH_TOKEN=… \
+  accuard-tn feed serve --registry tn.db --out snapshot.json \
+  --push-url https://feed.example/v1/publish
+
+# or push one file by hand
+ACCUARD_TN_PUSH_TOKEN=… accuard-tn feed push --push-url https://feed.example/v1/publish \
+  --file snapshot.json
+```
+
+**Holder keys.** The live channel takes a bearer key: the wallet's signature over a fixed message
+(`feedKeyMessage`), packed with the address and date (`acf1.…`). Making one costs nothing and
+sends no transaction. The edge keeps no list of keys: it checks the signature, then reads the
+wallet's token balance from the chain (cached for ten minutes). A key works for 90 days and stops
+working as soon as the wallet holds too little. A key is as good as a password for the live
+channel and nothing else: it cannot move funds or sign anything.
+
+```bash
+# firewall: live channel first, public channel as the fallback
+ACCUARD_TN_FEED_KEY=acf1.… accuard-tn feed pull \
+  --url https://feed.example/live/v1/snapshot --url https://feed.example/v1/snapshot \
+  --publisher 0x… --out snapshot.json --state feed-state.json --watch
+```
+
+In code, `FeedClient` takes `keys: { [url]: key }`. A key is sent only to the URL it is listed
+for, never to a mirror.
+
+`packages/edge/worker` runs the edge as a Cloudflare Worker with one SQLite Durable Object. Set
+`PUBLISHER` in `cloudflare.config.ts` and the `PUSH_TOKEN` secret, then `cf deploy` there. The
+edge takes no reports: those still go to the publisher's own server.
 
 ### Client
 
@@ -614,7 +667,8 @@ packages/
   registry/   SQLite registry and signed actions (renewal, dispute, resolution, confirmation)
   filter/     Bloom filter, snapshot builder, LocalFilter
   honeypot/   canaries, decoders, bait agent, JSONL replay, lockdown levels
-  feed/       feed server, publisher loop, rate limiter, FeedClient, submitReport
+  feed/       feed server, publisher loop, rate limiter, FeedClient, submitReport, pushSnapshot
+  edge/       hosted edge: live and delayed channels, holder keys; worker/ is the Cloudflare Worker
   cli/        accuard-tn command
 contracts/    Foundry project: TestToken and DrainVault (test fixtures, malicious on purpose)
 scripts/      export-bytecode.ts
