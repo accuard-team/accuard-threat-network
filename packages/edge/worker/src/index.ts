@@ -19,6 +19,12 @@ interface Env {
   MIN_HOLDING: string;
   /** Secret: what the publisher sends to push a snapshot. */
   PUSH_TOKEN: string;
+  /**
+   * Optional: a service that reads balances for this Worker, and the secret it wants. The
+   * public RPC refuses most requests made straight from a Worker, whose address is shared.
+   */
+  BALANCE_URL?: string;
+  BALANCE_TOKEN?: string;
 }
 
 type Address = `0x${string}`;
@@ -157,6 +163,20 @@ async function balanceOf(rpc: string, token: string, owner: Address): Promise<bi
   throw last;
 }
 
+/** Ask the balance service, if one is set. */
+async function balanceFromService(env: Env, owner: Address): Promise<bigint> {
+  const response = await fetch(`${env.BALANCE_URL}?owner=${owner}`, {
+    headers: { authorization: `Bearer ${env.BALANCE_TOKEN}`, 'user-agent': 'accuard-feed/1' },
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!response.ok) throw new Error(`the balance service answered ${response.status}`);
+  const answer = (await response.json()) as { balance?: unknown };
+  if (typeof answer.balance !== 'string' || !/^\d+$/.test(answer.balance)) {
+    throw new Error('the balance service gave no balance');
+  }
+  return BigInt(answer.balance);
+}
+
 export class FeedEdge extends DurableObject<Env> {
   readonly #edge: ReturnType<typeof createEdge>;
 
@@ -174,6 +194,16 @@ export class FeedEdge extends DurableObject<Env> {
       store: new SqlStore(ctx.storage.sql),
       minBalance: BigInt(env.MIN_HOLDING) * 10n ** 18n,
       balanceOf: async (owner) => {
+        if (env.BALANCE_URL && env.BALANCE_TOKEN) {
+          try {
+            return await balanceFromService(env, owner);
+          } catch (error) {
+            console.error(
+              'balance service failed:',
+              error instanceof Error ? error.message : error,
+            );
+          }
+        }
         try {
           return await balanceOf(env.TOKEN_RPC, env.TOKEN_ADDRESS, owner);
         } catch (error) {

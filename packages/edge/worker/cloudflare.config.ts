@@ -29,6 +29,9 @@ export default defineConfig({
       ),
       MIN_HOLDING: bindings.text('10000'),
       PUSH_TOKEN: bindings.secret(),
+      // Balances are read through the app, which the public RPC does not turn away.
+      BALANCE_URL: bindings.text('https://app.accuard.sh/svc/balance'),
+      BALANCE_TOKEN: bindings.secret(),
     },
     exports: {
       default: exports.worker(),
