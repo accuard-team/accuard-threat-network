@@ -18,8 +18,8 @@ export default defineConfig({
       PUBLISHER: bindings.text(
         process.env.FEED_PUBLISHER ?? '0x32082cBc95090A660da4079409De2Aba58b44dB7',
       ),
-      // The public channel runs a day behind the live one.
-      DELAY_SECONDS: bindings.text(process.env.FEED_DELAY_SECONDS ?? '86400'),
+      // The public channel runs an hour behind the live one.
+      DELAY_SECONDS: bindings.text(process.env.FEED_DELAY_SECONDS ?? '3600'),
       // ACRD on Robinhood Chain; the live channel is for wallets holding 10,000 or more.
       TOKEN_ADDRESS: bindings.text(
         process.env.FEED_TOKEN_ADDRESS ?? '0x11a467d7e1a7d101ad25e42ca92239dc1878d01a',

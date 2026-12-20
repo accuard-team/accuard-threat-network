@@ -321,16 +321,17 @@ on two channels:
 | Channel | Path                | Who                                   | What                              |
 | ------- | ------------------- | ------------------------------------- | --------------------------------- |
 | live    | `/live/v1/snapshot` | wallets holding the token, with a key | the newest snapshot               |
-| public  | `/v1/snapshot`      | anyone                                | the newest one at least a day old |
+| public  | `/v1/snapshot`      | anyone                                | the newest one past the delay     |
 
 The edge holds no signing key. The publisher pushes each signed snapshot to `PUT /v1/publish`;
 the edge checks the signature against the one publisher address it is configured with before it
 stores anything, and refuses a lower sequence. A stolen push token therefore cannot publish a
 forged list, and neither can the edge's operator. Clients check the signature again.
 
-The delay counts from when the edge received a snapshot, not from the date inside it, so a
-snapshot cannot be backdated onto the public channel. Snapshots are valid for 7 days by default,
-so a day-old one is still accepted by clients; a delay close to the TTL would not be.
+The delay is the edge's `DELAY_SECONDS`. It counts from when the edge received a snapshot, not
+from the date inside it, so a snapshot cannot be backdated onto the public channel. Snapshots are
+valid for 7 days by default, so one that is an hour or a day old is still accepted by clients; a
+delay close to the TTL would not be.
 
 ```bash
 # publisher: serve as before, and push every new snapshot to the edge
@@ -374,8 +375,9 @@ the holders seen in the last day (a count only: no address is given out). `/v1/t
 Accuard runs this edge at `https://feed.accuard.sh`. Its live channel is for wallets that hold
 **10,000 ACRD or more**, the Accuard token on Robinhood Chain (chain ID 4663):
 [`0x11a467d7e1a7d101ad25e42ca92239dc1878d01a`](https://robinhoodchain.blockscout.com/token/0x11a467d7e1a7d101ad25e42ca92239dc1878d01a).
-Holders' firewalls get each snapshot as it is published; everyone else gets the same snapshot a
-day later, with no key. Holding ACRD never changes what a firewall decides.
+Holders' firewalls get each snapshot as it is published; everyone else gets the same snapshot
+one hour later, with no key (it was 24 hours until 2026-12-20). Holding ACRD never changes what a
+firewall decides.
 
 Nothing here has to be taken on trust:
 
