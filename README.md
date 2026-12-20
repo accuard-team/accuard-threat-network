@@ -318,10 +318,10 @@ is withhold updates, which the snapshot's expiry turns into a loud failure.
 `packages/edge` is a small service that sits in front of a publisher and gives out its snapshots
 on two channels:
 
-| Channel | Path                | Who                                   | What                              |
-| ------- | ------------------- | ------------------------------------- | --------------------------------- |
-| live    | `/live/v1/snapshot` | wallets holding the token, with a key | the newest snapshot               |
-| public  | `/v1/snapshot`      | anyone                                | the newest one past the delay     |
+| Channel | Path                | Who                                   | What                          |
+| ------- | ------------------- | ------------------------------------- | ----------------------------- |
+| live    | `/live/v1/snapshot` | wallets holding the token, with a key | the newest snapshot           |
+| public  | `/v1/snapshot`      | anyone                                | the newest one past the delay |
 
 The edge holds no signing key. The publisher pushes each signed snapshot to `PUT /v1/publish`;
 the edge checks the signature against the one publisher address it is configured with before it
