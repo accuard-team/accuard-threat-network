@@ -14,10 +14,9 @@ export default defineConfig({
     workersDev: false,
     observability: { enabled: true },
     env: {
-      // The address that signs snapshots. Firewalls pin the same one. Until it is written here,
-      // give it as FEED_PUBLISHER when deploying; the zero address accepts nothing.
+      // The address that signs snapshots. Firewalls pin the same one.
       PUBLISHER: bindings.text(
-        process.env.FEED_PUBLISHER ?? '0x0000000000000000000000000000000000000000',
+        process.env.FEED_PUBLISHER ?? '0x32082cBc95090A660da4079409De2Aba58b44dB7',
       ),
       // The public channel runs a day behind the live one.
       DELAY_SECONDS: bindings.text(process.env.FEED_DELAY_SECONDS ?? '86400'),
