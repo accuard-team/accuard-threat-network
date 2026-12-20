@@ -119,7 +119,8 @@ class SqlStore implements EdgeStore {
 async function balanceOf(rpc: string, token: string, owner: Address): Promise<bigint> {
   const response = await fetch(rpc, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    // A Worker sends no User-Agent of its own, and some RPC hosts refuse a request without one.
+    headers: { 'content-type': 'application/json', 'user-agent': 'accuard-feed/1' },
     body: JSON.stringify({
       jsonrpc: '2.0',
       id: 1,
@@ -155,7 +156,15 @@ export class FeedEdge extends DurableObject<Env> {
       pushToken: env.PUSH_TOKEN,
       store: new SqlStore(ctx.storage.sql),
       minBalance: BigInt(env.MIN_HOLDING) * 10n ** 18n,
-      balanceOf: (owner) => balanceOf(env.TOKEN_RPC, env.TOKEN_ADDRESS, owner),
+      balanceOf: async (owner) => {
+        try {
+          return await balanceOf(env.TOKEN_RPC, env.TOKEN_ADDRESS, owner);
+        } catch (error) {
+          // The edge answers 503 or falls back to its last read; the reason is only for the log.
+          console.error('balance read failed:', error instanceof Error ? error.message : error);
+          throw error;
+        }
+      },
     });
   }
 
