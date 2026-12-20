@@ -16,6 +16,7 @@ const PUSH = 'p'.repeat(40);
 const DAY = 86_400;
 const MIN = 10_000n * 10n ** 18n;
 const T0 = 1_800_000_000;
+const TOKEN = '0x00000000000000000000000000000000000000AA' as Address;
 
 function setup(delaySeconds = DAY) {
   const store = new MemoryStore();
@@ -28,6 +29,7 @@ function setup(delaySeconds = DAY) {
     pushToken: PUSH,
     store,
     minBalance: MIN,
+    token: { symbol: 'TKN', address: TOKEN, chainId: 4663, decimals: 18 },
     balanceOf: async (address: Address) => {
       if (chain.down) throw new Error('rpc down');
       chain.reads++;
@@ -307,6 +309,53 @@ describe('everything else', () => {
       live: 7,
       public: null,
     });
+  });
+
+  it('states the rule for the live channel, and counts holders without naming them', async () => {
+    const kit = setup();
+    await push(kit, await snapshot(1, T0));
+    const res = await kit.call(EDGE_PATHS.token);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('access-control-allow-origin'), '*');
+    assert.deepEqual(await body(res), {
+      ok: true,
+      token: { symbol: 'TKN', address: TOKEN.toLowerCase(), chainId: 4663, decimals: 18 },
+      minBalance: MIN.toString(),
+      minHolding: '10000',
+      recheckSeconds: 600,
+      keyTtlSeconds: 90 * DAY,
+      channels: {
+        live: { path: '/live/v1/snapshot', needs: 'a holder key', sequence: 1 },
+        public: { path: '/v1/snapshot', needs: 'nothing', delaySeconds: DAY, sequence: null },
+      },
+      holdersSeen: 0,
+    });
+
+    const rich = await holderKey(kit, 50_000n);
+    const poor = await holderKey(kit, 9_999n);
+    assert.equal((await live(kit, rich.key)).status, 200);
+    assert.equal((await live(kit, poor.key)).status, 403);
+    const after = await body(await kit.call(EDGE_PATHS.token));
+    assert.equal(after.holdersSeen, 1);
+    assert.ok(!JSON.stringify(after).includes(rich.wallet.address.toLowerCase().slice(2)));
+
+    // A holder not seen for a day is no longer counted.
+    kit.advance(DAY + 1);
+    assert.equal((await body(await kit.call(EDGE_PATHS.token))).holdersSeen, 0);
+    assert.equal((await kit.call(EDGE_PATHS.token, { method: 'POST' })).status, 405);
+  });
+
+  it('says nothing about a token when none is named', async () => {
+    const edge = createEdge({
+      publisher: publisher.address,
+      delaySeconds: DAY,
+      pushToken: PUSH,
+      store: new MemoryStore(),
+      minBalance: MIN,
+      balanceOf: async () => 0n,
+    });
+    const res = await edge.fetch(new Request(`https://feed.test${EDGE_PATHS.token}`));
+    assert.equal(res.status, 404);
   });
 
   it('has no other path and no lookup', async () => {

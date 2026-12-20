@@ -15,6 +15,9 @@ interface Env {
   /** The token whose holders get the live channel, and where to read it. */
   TOKEN_ADDRESS: string;
   TOKEN_RPC: string;
+  /** The token's ticker and its chain's id, stated at /v1/token. */
+  TOKEN_SYMBOL: string;
+  TOKEN_CHAIN_ID: string;
   /** The least a wallet must hold, in whole tokens of 18 decimals. */
   MIN_HOLDING: string;
   /** Secret: what the publisher sends to push a snapshot. */
@@ -119,6 +122,13 @@ class SqlStore implements EdgeStore {
       read.at,
     );
   }
+
+  holdersSince(since: number): number {
+    const row = this.#sql
+      .exec('SELECT COUNT(*) AS n FROM balances WHERE holds = 1 AND at >= ?', since)
+      .toArray()[0];
+    return Number(row?.['n'] ?? 0);
+  }
 }
 
 /** ERC-20 balanceOf, as one JSON-RPC call. */
@@ -193,6 +203,12 @@ export class FeedEdge extends DurableObject<Env> {
       pushToken: env.PUSH_TOKEN,
       store: new SqlStore(ctx.storage.sql),
       minBalance: BigInt(env.MIN_HOLDING) * 10n ** 18n,
+      token: {
+        symbol: env.TOKEN_SYMBOL,
+        address: env.TOKEN_ADDRESS as Address,
+        chainId: Number(env.TOKEN_CHAIN_ID),
+        decimals: 18,
+      },
       balanceOf: async (owner) => {
         if (env.BALANCE_URL && env.BALANCE_TOKEN) {
           try {

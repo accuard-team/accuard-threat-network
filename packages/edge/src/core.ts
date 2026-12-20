@@ -1,7 +1,7 @@
 import { PURPOSES, recoverAttester } from '@accuard-tn/format';
 import type { Address, Hex } from '@accuard-tn/format';
 import { snapshotDigest, snapshotSchema } from '@accuard-tn/filter';
-import { readFeedKey } from './key.ts';
+import { KEY_TTL_SECONDS, readFeedKey } from './key.ts';
 
 /*
  * The hosted edge of the feed. It keeps signed snapshots a publisher pushes to it and hands them
@@ -16,6 +16,9 @@ import { readFeedKey } from './key.ts';
  *
  * Like the feed server, it answers no question about an address: a client downloads the whole
  * file and looks things up locally.
+ *
+ * What the live channel asks of a wallet is public: `/v1/token` names the token, the chain and
+ * the least a wallet must hold, so anyone can check the rule against the chain themselves.
  */
 
 export interface SnapshotInfo {
@@ -47,6 +50,16 @@ export interface EdgeStore {
   pruneBelow(sequence: number): void;
   balance(address: Address): BalanceRead | null;
   setBalance(address: Address, read: BalanceRead): void;
+  /** How many wallets were last read at or after `since` and held enough. */
+  holdersSince(since: number): number;
+}
+
+/** The token whose holders get the live channel. Stated at `/v1/token`; it decides nothing. */
+export interface TokenInfo {
+  symbol: string;
+  address: Address;
+  chainId: number;
+  decimals: number;
 }
 
 export interface BalanceRead {
@@ -67,6 +80,8 @@ export interface EdgeOptions {
   minBalance: bigint;
   /** Reads the token balance of a wallet from the chain. */
   balanceOf: (address: Address) => Promise<bigint>;
+  /** Which token `balanceOf` reads. With it set, `/v1/token` states the rule; without, 404. */
+  token?: TokenInfo;
   /** A balance is read again after this long. Default 600. */
   recheckSeconds?: number;
   /** If the chain cannot be read, the last read counts for this long. Default 3600. */
@@ -84,6 +99,7 @@ export const EDGE_PATHS = {
   liveSnapshotMeta: '/live/v1/snapshot/meta',
   publish: '/v1/publish',
   health: '/v1/health',
+  token: '/v1/token',
 } as const;
 
 const JSON_TYPE = 'application/json; charset=utf-8';
@@ -101,6 +117,9 @@ function json(status: number, value: unknown, headers: Record<string, string> = 
     },
   });
 }
+
+/** The two status routes hold nothing private, so a page on any site may read them. */
+const OPEN = { 'access-control-allow-origin': '*' };
 
 const refuse = (status: number, why: string, headers: Record<string, string> = {}) =>
   json(status, { ok: false, why }, headers);
@@ -311,13 +330,51 @@ export function createEdge(options: EdgeOptions) {
         return publish(request);
       case EDGE_PATHS.health:
         if (!read) return refuse(405, 'use GET', { allow: 'GET, HEAD' });
-        return json(200, {
-          ok: true,
-          publisher,
-          delaySeconds: options.delaySeconds,
-          live: live(now)?.sequence ?? null,
-          public: delayed(now)?.sequence ?? null,
-        });
+        return json(
+          200,
+          {
+            ok: true,
+            publisher,
+            delaySeconds: options.delaySeconds,
+            live: live(now)?.sequence ?? null,
+            public: delayed(now)?.sequence ?? null,
+          },
+          OPEN,
+        );
+      case EDGE_PATHS.token: {
+        if (!options.token) return refuse(404, 'not found');
+        if (!read) return refuse(405, 'use GET', { allow: 'GET, HEAD' });
+        const { symbol, address, chainId, decimals } = options.token;
+        return json(
+          200,
+          {
+            ok: true,
+            // The rule for the live channel: hold this much of this token on this chain.
+            token: { symbol, address: address.toLowerCase(), chainId, decimals },
+            minBalance: options.minBalance.toString(),
+            minHolding: (options.minBalance / 10n ** BigInt(decimals)).toString(),
+            // How it is checked: balanceOf(wallet) on the token, read again after this long.
+            recheckSeconds: recheck,
+            keyTtlSeconds: KEY_TTL_SECONDS,
+            channels: {
+              live: {
+                path: EDGE_PATHS.liveSnapshot,
+                needs: 'a holder key',
+                sequence: live(now)?.sequence ?? null,
+              },
+              public: {
+                path: EDGE_PATHS.snapshot,
+                needs: 'nothing',
+                delaySeconds: options.delaySeconds,
+                sequence: delayed(now)?.sequence ?? null,
+              },
+            },
+            // Wallets whose key was used in the last day and that held enough. A count only.
+            holdersSeen: store.holdersSince(now - 86_400),
+          },
+          OPEN,
+        );
+      }
       default:
         return refuse(404, 'not found');
     }
@@ -356,6 +413,11 @@ export class MemoryStore implements EdgeStore {
   }
   setBalance(address: Address, read: BalanceRead): void {
     this.#balances.set(address.toLowerCase(), read);
+  }
+  holdersSince(since: number): number {
+    let count = 0;
+    for (const read of this.#balances.values()) if (read.holds && read.at >= since) count++;
+    return count;
   }
   get size(): number {
     return this.#snapshots.length;

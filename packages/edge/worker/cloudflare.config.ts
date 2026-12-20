@@ -27,6 +27,8 @@ export default defineConfig({
       TOKEN_RPC: bindings.text(
         process.env.FEED_TOKEN_RPC ?? 'https://rpc.mainnet.chain.robinhood.com',
       ),
+      TOKEN_SYMBOL: bindings.text('ACRD'),
+      TOKEN_CHAIN_ID: bindings.text('4663'),
       MIN_HOLDING: bindings.text('10000'),
       PUSH_TOKEN: bindings.secret(),
       // Balances are read through the app, which the public RPC does not turn away.

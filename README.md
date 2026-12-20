@@ -364,6 +364,33 @@ for, never to a mirror.
 `PUBLISHER` in `cloudflare.config.ts` and the `PUSH_TOKEN` secret, then `cf deploy` there. The
 edge takes no reports: those still go to the publisher's own server.
 
+**The rule is public.** `GET /v1/token` states which token the live channel reads, on which
+chain, and the least a wallet must hold, with the newest sequence on each channel and a count of
+the holders seen in the last day (a count only: no address is given out). `/v1/token` and
+`/v1/health` may be read from a page on any site.
+
+### The feed Accuard runs: `feed.accuard.sh` and ACRD
+
+Accuard runs this edge at `https://feed.accuard.sh`. Its live channel is for wallets that hold
+**10,000 ACRD or more**, the Accuard token on Robinhood Chain (chain ID 4663):
+[`0x11a467d7e1a7d101ad25e42ca92239dc1878d01a`](https://robinhoodchain.blockscout.com/token/0x11a467d7e1a7d101ad25e42ca92239dc1878d01a).
+Holders' firewalls get each snapshot as it is published; everyone else gets the same snapshot a
+day later, with no key. Holding ACRD never changes what a firewall decides.
+
+Nothing here has to be taken on trust:
+
+| Claim                                       | Where to check it                                                                                                                                        |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The token, the chain and the minimum        | `curl https://feed.accuard.sh/v1/token`, and [`worker/cloudflare.config.ts`](packages/edge/worker/cloudflare.config.ts) (`TOKEN_ADDRESS`, `MIN_HOLDING`) |
+| The balance is read from the chain          | `readBalance` in [`worker/src/index.ts`](packages/edge/worker/src/index.ts): one `eth_call` of `balanceOf(wallet)` on the token                          |
+| A wallet below the minimum is refused       | `holds` and `serveLive` in [`src/core.ts`](packages/edge/src/core.ts); the tests are in [`test/edge.test.ts`](packages/edge/test/edge.test.ts)           |
+| The live channel is ahead of the public one | `curl https://feed.accuard.sh/v1/health`: `live` and `public` are the newest sequence on each                                                            |
+| The live channel is closed without a key    | `curl -i https://feed.accuard.sh/live/v1/snapshot` answers `401`                                                                                         |
+| What a given wallet holds                   | `cast call 0x11a467d7e1a7d101ad25e42ca92239dc1878d01a "balanceOf(address)(uint256)" <wallet> --rpc-url https://rpc.mainnet.chain.robinhood.com`          |
+
+A holder makes a key at [app.accuard.sh/holders](https://app.accuard.sh/holders) by signing one
+line of text: no transaction, no approval, nothing locked.
+
 ### Client
 
 ```bash
