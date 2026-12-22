@@ -20,7 +20,7 @@
     "@accuard-tn/honeypot": "workspace:*",
     "@accuard-tn/proof": "workspace:*",
     "@accuard-tn/registry": "workspace:*",
-    "viem": "2.58.13",
+    "viem": "2.58.14",
     "zod": "4.6.7"
   },
   "devDependencies": {
